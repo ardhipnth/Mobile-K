@@ -7,23 +7,27 @@
  * Alur kerja:
  *  1. Pengguna menekan tombol "Ambil Lokasi" (atau "Coba Lagi").
  *  2. Aplikasi meminta izin foreground via requestLocationPermission().
- *     - 'blocked' → tampilkan pesan + tombol "Buka Pengaturan" (Linking.openSettings()).
+ *     - 'blocked' → tampilkan pesan + tombol "Buka Pengaturan".
  *     - 'denied'  → tampilkan pesan + tombol "Coba Lagi".
  *     - 'granted' → lanjut memanggil getCurrentLocation().
- *  3. getCurrentLocation() mengecek GPS aktif lalu membaca koordinat dengan
- *     Location.Accuracy.Balanced.
- *  4. State loading / error / data diperbarui, lalu UI menampilkan hasil di kartu
- *     "Lokasi Saat Ini" (Latitude, Longitude, Akurasi ±x m).
+ *  3. getCurrentLocation() mengecek GPS aktif lalu membaca koordinat.
+ *  4. Setelah koordinat didapat → memanggil reverseGeocode() secara otomatis
+ *     dan menampilkan hasilnya di kartu "Alamat Saat Ini".
+ *  5. useCampusGeofence() memantau posisi secara real-time (foreground) dan
+ *     menampilkan kartu "Status Area Kampus" beserta jarak ke pusat.
+ *     - Saat enter → InlineBanner + Alert "Anda masuk area Kampus".
+ *     - Saat exit  → InlineBanner + Alert "Anda keluar dari area Kampus".
  *
- * Keamanan: tidak mencetak koordinat atau data sensitif ke console.
- * Aksesibilitas: accessibilityLabel, accessibilityRole, tap target minimal 44x44.
+ * Keamanan   : tidak mencetak koordinat atau data sensitif ke console.
+ * Aksesibilitas: accessibilityLabel, accessibilityRole, tap target minimal 44×44.
  */
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   Pressable,
@@ -35,6 +39,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CAMPUS_NAME } from '@/constants/campus';
+import { reverseGeocode } from '@/services/geoService';
 import {
   getCurrentLocation,
   LOCATION_ERROR_MESSAGES,
@@ -43,11 +49,12 @@ import {
   LocationErrorKind,
   requestLocationPermission,
 } from '@/services/locationService';
+import { useCampusGeofence } from '@/hooks/useCampusGeofence';
 
 export default function LokasiScreen() {
   const router = useRouter();
 
-  // ── State utama: loading, error, data ─────────────────────────────────────
+  // ── State utama: loading, error, koordinat ─────────────────────────────────
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{
     kind: LocationErrorKind;
@@ -55,12 +62,54 @@ export default function LokasiScreen() {
   } | null>(null);
   const [data, setData] = useState<LocationCoordinates | null>(null);
 
-  // ── Handler: Minta izin → ambil lokasi → simpan ke state ──────────────────
+  // ── State: reverse geocoding ───────────────────────────────────────────────
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+  const [address, setAddress] = useState<string | null>(null);
+
+  // ── Banner geofence (enter/exit) ───────────────────────────────────────────
+  const [geoBanner, setGeoBanner] = useState<'inside' | 'outside' | null>(null);
+
+  // Ref: status sebelumnya untuk mencegah banner berulang
+  const prevGeoBannerRef = useRef<'inside' | 'outside' | null>(null);
+
+  // ── Geofencing hook ────────────────────────────────────────────────────────
+  const geofence = useCampusGeofence({
+    onEnter: useCallback(() => {
+      setGeoBanner('inside');
+      Alert.alert(
+        `Masuk ${CAMPUS_NAME}`,
+        `Anda memasuki area ${CAMPUS_NAME}. Selamat datang!`,
+        [{ text: 'OK' }]
+      );
+    }, []),
+    onExit: useCallback(() => {
+      setGeoBanner('outside');
+      Alert.alert(
+        `Keluar ${CAMPUS_NAME}`,
+        `Anda telah keluar dari area ${CAMPUS_NAME}.`,
+        [{ text: 'OK' }]
+      );
+    }, []),
+  });
+
+  // ── Sembunyikan banner setelah 5 detik ────────────────────────────────────
+  useEffect(() => {
+    if (!geoBanner) return;
+    if (geoBanner === prevGeoBannerRef.current) return;
+    prevGeoBannerRef.current = geoBanner;
+    const id = setTimeout(() => setGeoBanner(null), 5000);
+    return () => clearTimeout(id);
+  }, [geoBanner]);
+
+  // ── Handler: Minta izin → ambil lokasi → reverse geocode ──────────────────
   const handleFetchLocation = useCallback(async () => {
     if (loading) return;
 
     setLoading(true);
     setError(null);
+    setAddress(null);
+    setGeoError(null);
 
     try {
       // 1. Minta izin lokasi foreground
@@ -85,6 +134,21 @@ export default function LokasiScreen() {
       // 2. Ambil koordinat saat ini dari GPS
       const coords = await getCurrentLocation();
       setData(coords);
+
+      // 3. Langsung jalankan reverse geocoding
+      setGeoLoading(true);
+      try {
+        const result = await reverseGeocode(coords.latitude, coords.longitude);
+        setAddress(result);
+      } catch (gErr: unknown) {
+        setGeoError(
+          gErr instanceof Error
+            ? gErr.message
+            : 'Gagal mengambil alamat. Coba lagi.'
+        );
+      } finally {
+        setGeoLoading(false);
+      }
     } catch (err) {
       if (err instanceof LocationError) {
         setError({ kind: err.kind, message: err.message });
@@ -111,12 +175,25 @@ export default function LokasiScreen() {
       ? `±${Math.round(data.accuracy)} m`
       : 'Tidak tersedia';
 
+  // ── Kartu status area kampus ───────────────────────────────────────────────
+  const campusStatusLabel =
+    geofence.status === 'inside'
+      ? 'Dalam Area Kampus'
+      : geofence.status === 'outside'
+        ? 'Di Luar Area Kampus'
+        : 'Memantau posisi…';
+
+  const campusDistanceText =
+    geofence.distance !== null
+      ? `${geofence.distance.toLocaleString('id-ID')} m dari pusat`
+      : '—';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
 
       <View style={styles.screenContainer}>
-        {/* ── Header dengan tombol Kembali ──────────────────────────────── */}
+        {/* ── Header ─────────────────────────────────────────────────────── */}
         <View style={styles.header}>
           <Pressable
             style={({ pressed }) => [
@@ -146,11 +223,39 @@ export default function LokasiScreen() {
           <View style={styles.headerSpacer} />
         </View>
 
+        {/* ── Banner Geofence (enter / exit) ─────────────────────────────── */}
+        {geoBanner !== null && (
+          <View
+            style={[
+              styles.geoBanner,
+              geoBanner === 'inside' ? styles.geoBannerInside : styles.geoBannerOutside,
+            ]}
+            accessibilityRole="alert"
+            accessibilityLabel={
+              geoBanner === 'inside'
+                ? `Anda masuk area ${CAMPUS_NAME}`
+                : `Anda keluar dari area ${CAMPUS_NAME}`
+            }
+          >
+            <Ionicons
+              name={geoBanner === 'inside' ? 'checkmark-circle' : 'exit-outline'}
+              size={18}
+              color="#FFFFFF"
+              importantForAccessibility="no"
+            />
+            <Text style={styles.geoBannerText} importantForAccessibility="no">
+              {geoBanner === 'inside'
+                ? `Anda masuk ${CAMPUS_NAME}`
+                : `Anda keluar dari ${CAMPUS_NAME}`}
+            </Text>
+          </View>
+        )}
+
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Penjelasan tujuan izin lokasi ────────────────────────────── */}
+          {/* ── Info banner ──────────────────────────────────────────────── */}
           <View
             style={styles.infoBanner}
             accessibilityRole="text"
@@ -170,7 +275,95 @@ export default function LokasiScreen() {
             </Text>
           </View>
 
-          {/* ── Kartu "Lokasi Saat Ini" ─────────────────────────────────── */}
+          {/* ── Kartu "Status Area Kampus" ───────────────────────────────── */}
+          <View
+            style={[
+              styles.geofenceCard,
+              geofence.status === 'inside'
+                ? styles.geofenceCardInside
+                : geofence.status === 'outside'
+                  ? styles.geofenceCardOutside
+                  : styles.geofenceCardUnknown,
+            ]}
+            accessibilityRole="summary"
+            accessibilityLabel={`Status Area Kampus: ${campusStatusLabel}. Jarak ${campusDistanceText}.`}
+          >
+            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+              <View style={styles.cardTitleGroup}>
+                <Ionicons
+                  name="business-outline"
+                  size={20}
+                  color={
+                    geofence.status === 'inside'
+                      ? '#15803D'
+                      : geofence.status === 'outside'
+                        ? '#B45309'
+                        : '#1D4ED8'
+                  }
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.cardTitle}>Status Area Kampus</Text>
+              </View>
+            </View>
+
+            {geofence.error ? (
+              <Text style={styles.geofenceErrorText} importantForAccessibility="no">
+                {geofence.error}
+              </Text>
+            ) : (
+              <View style={styles.geofenceBody} importantForAccessibility="no">
+                {/* Badge status */}
+                <View
+                  style={[
+                    styles.geofenceBadge,
+                    geofence.status === 'inside'
+                      ? styles.geofenceBadgeInside
+                      : geofence.status === 'outside'
+                        ? styles.geofenceBadgeOutside
+                        : styles.geofenceBadgeUnknown,
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      geofence.status === 'inside'
+                        ? 'checkmark-circle'
+                        : geofence.status === 'outside'
+                          ? 'close-circle'
+                          : 'help-circle-outline'
+                    }
+                    size={16}
+                    color={
+                      geofence.status === 'inside'
+                        ? '#15803D'
+                        : geofence.status === 'outside'
+                          ? '#B45309'
+                          : '#475569'
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.geofenceBadgeText,
+                      geofence.status === 'inside'
+                        ? styles.geofenceBadgeTextInside
+                        : geofence.status === 'outside'
+                          ? styles.geofenceBadgeTextOutside
+                          : styles.geofenceBadgeTextUnknown,
+                    ]}
+                  >
+                    {campusStatusLabel}
+                  </Text>
+                </View>
+
+                {/* Jarak */}
+                <View style={styles.geofenceDistRow}>
+                  <Text style={styles.geofenceDistLabel}>Jarak ke Pusat</Text>
+                  <Text style={styles.geofenceDistValue}>{campusDistanceText}</Text>
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* ── Kartu "Lokasi Saat Ini" ──────────────────────────────────── */}
           <View
             style={styles.locationCard}
             accessibilityRole="summary"
@@ -323,7 +516,89 @@ export default function LokasiScreen() {
             )}
           </View>
 
-          {/* ── Tombol Utama "Ambil Lokasi" ─────────────────────────────── */}
+          {/* ── Kartu "Alamat Saat Ini" ──────────────────────────────────── */}
+          <View
+            style={styles.addressCard}
+            accessibilityRole="summary"
+            accessibilityLabel={
+              address
+                ? `Alamat Saat Ini: ${address}`
+                : 'Kartu Alamat Saat Ini belum memiliki data'
+            }
+          >
+            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+              <View style={styles.cardTitleGroup}>
+                <Ionicons
+                  name="map-outline"
+                  size={20}
+                  color="#1D4ED8"
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.cardTitle}>Alamat Saat Ini</Text>
+              </View>
+              {address && !geoLoading && (
+                <View style={styles.readyBadge}>
+                  <Text style={styles.readyBadgeText}>Tersedia</Text>
+                </View>
+              )}
+            </View>
+
+            {geoLoading ? (
+              <View
+                style={styles.loadingBox}
+                accessibilityRole="progressbar"
+                accessibilityLabel="Sedang mengambil alamat"
+              >
+                <ActivityIndicator size="small" color="#1D4ED8" />
+                <Text style={styles.loadingText} importantForAccessibility="no">
+                  Mengambil alamat...
+                </Text>
+              </View>
+            ) : geoError ? (
+              <View
+                style={styles.errorBox}
+                accessibilityRole="alert"
+                accessibilityLabel={`Gagal mengambil alamat. ${geoError}`}
+              >
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={32}
+                  color="#DC2626"
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.errorTitle} importantForAccessibility="no">
+                  Gagal Mengambil Alamat
+                </Text>
+                <Text style={styles.errorMessage} importantForAccessibility="no">
+                  {geoError}
+                </Text>
+              </View>
+            ) : address ? (
+              <View style={styles.addressBody} importantForAccessibility="no">
+                <Ionicons
+                  name="pin"
+                  size={18}
+                  color="#1D4ED8"
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.addressText}>{address}</Text>
+              </View>
+            ) : (
+              <View style={styles.emptyBox} importantForAccessibility="no">
+                <Ionicons
+                  name="map-outline"
+                  size={36}
+                  color="#94A3B8"
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.emptySubtitle}>
+                  Alamat akan muncul otomatis setelah lokasi berhasil diambil.
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* ── Tombol Utama "Ambil Lokasi" ──────────────────────────────── */}
           <Pressable
             style={({ pressed }) => [
               styles.primaryButton,
@@ -405,6 +680,27 @@ const styles = StyleSheet.create({
     minWidth: 84,
   },
 
+  // Geofence banner (flash notification)
+  geoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  geoBannerInside: {
+    backgroundColor: '#16A34A',
+  },
+  geoBannerOutside: {
+    backgroundColor: '#D97706',
+  },
+  geoBannerText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    flex: 1,
+  },
+
   // Scroll konten
   scrollContent: {
     padding: 16,
@@ -439,6 +735,89 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
+  // Kartu Geofence
+  geofenceCard: {
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  geofenceCardInside: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#86EFAC',
+  },
+  geofenceCardOutside: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
+  },
+  geofenceCardUnknown: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+  },
+  geofenceBody: {
+    gap: 12,
+  },
+  geofenceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  geofenceBadgeInside: {
+    backgroundColor: '#DCFCE7',
+  },
+  geofenceBadgeOutside: {
+    backgroundColor: '#FEF3C7',
+  },
+  geofenceBadgeUnknown: {
+    backgroundColor: '#F1F5F9',
+  },
+  geofenceBadgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  geofenceBadgeTextInside: {
+    color: '#15803D',
+  },
+  geofenceBadgeTextOutside: {
+    color: '#B45309',
+  },
+  geofenceBadgeTextUnknown: {
+    color: '#475569',
+  },
+  geofenceDistRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.04)',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  geofenceDistLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  geofenceDistValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    fontVariant: ['tabular-nums'],
+  },
+  geofenceErrorText: {
+    fontSize: 13,
+    color: '#DC2626',
+    lineHeight: 19,
+  },
+
   // Kartu Lokasi Saat Ini
   locationCard: {
     backgroundColor: '#FFFFFF',
@@ -452,6 +831,35 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+
+  // Kartu Alamat Saat Ini
+  addressCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  addressBody: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'flex-start',
+    paddingTop: 4,
+  },
+  addressText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 21,
+    color: '#0F172A',
+    fontWeight: '500',
+  },
+
+  // Card shared
   cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
