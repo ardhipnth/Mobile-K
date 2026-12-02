@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "548567495314",
+    "project_id": "kampusmarket-b197f",
+    "storage_bucket": "kampusmarket-b197f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:548567495314:android:298ac685ebe434b3346c4b",
+        "android_client_info": {
+          "package_name": "com.m4ull.Project_Mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA98LLydKt7nAhAiqRLsrEOBE5PpcWyb0M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

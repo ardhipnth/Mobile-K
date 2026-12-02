@@ -10,12 +10,13 @@
  * loading sederhana agar tidak ada flash ke halaman yang salah.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { registerForPush, saveTokenToServer } from '@/services/notificationService';
 
 // ─── Guard: Redirect berdasarkan status autentikasi ───────────────────────────
 
@@ -23,6 +24,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+  const hasRegisteredPushRef = useRef(false);
 
   useEffect(() => {
     // Tunggu sampai sesi selesai dimuat
@@ -38,6 +40,30 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       router.replace('/(tabs)' as any);
     }
   }, [isAuthenticated, isLoading, segments]);
+
+  // Daftarkan perangkat untuk push notification sekali per sesi terautentikasi
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!isAuthenticated) {
+      hasRegisteredPushRef.current = false;
+      return;
+    }
+
+    if (hasRegisteredPushRef.current) return;
+    hasRegisteredPushRef.current = true;
+
+    (async () => {
+      try {
+        const result = await registerForPush();
+        if (result.status === 'granted' && result.token) {
+          await saveTokenToServer(result.token);
+        }
+      } catch {
+        // Kegagalan pendaftaran otomatis tidak boleh mengganggu aplikasi
+      }
+    })();
+  }, [isAuthenticated, isLoading]);
 
   // Tampilan loading saat sesi sedang dicek
   if (isLoading) {

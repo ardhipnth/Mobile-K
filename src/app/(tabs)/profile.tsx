@@ -83,6 +83,11 @@ export default function ProfileScreen() {
     router.push('/lokasi' as any);
   };
 
+  // ── Handler Navigasi ke Notifikasi ────────────────────────────────────────
+  const handleNotificationsPress = () => {
+    router.push('/notifikasi' as any);
+  };
+
   // ── Handler Tab Navigasi ───────────────────────────────────────────────────
   const handleTabPress = (tab: TabKey) => {
     setCurrentTab(tab);
@@ -309,6 +314,41 @@ export default function ProfileScreen() {
                 </Text>
                 <Text style={styles.featureDesc} importantForAccessibility="no">
                   Cek koordinat GPS dan area kampus
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color="#CBD5E1"
+                importantForAccessibility="no"
+              />
+            </Pressable>
+
+            {/* Tombol Notifikasi */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.featureRow,
+                pressed && styles.featureRowPressed,
+              ]}
+              onPress={handleNotificationsPress}
+              accessibilityRole="button"
+              accessibilityLabel="Notifikasi, buka halaman pendaftaran push notification"
+              accessibilityHint="Navigasi ke halaman untuk mendaftarkan perangkat dan melihat status notifikasi"
+            >
+              <View style={styles.featureIconWrapper} importantForAccessibility="no">
+                <Ionicons
+                  name="notifications-outline"
+                  size={18}
+                  color="#0F766E"
+                  importantForAccessibility="no"
+                />
+              </View>
+              <View style={styles.featureContent}>
+                <Text style={styles.featureLabel} importantForAccessibility="no">
+                  Notifikasi
+                </Text>
+                <Text style={styles.featureDesc} importantForAccessibility="no">
+                  Atur dan daftarkan push notification perangkat
                 </Text>
               </View>
               <Ionicons
