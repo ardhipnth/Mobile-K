@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.m4ull.Project_Mobile"
+      "package": "com.m4ull.Project_Mobile",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "static",
@@ -35,6 +36,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-notifications",
       "expo-font",
       "expo-image",
       "expo-status-bar",
