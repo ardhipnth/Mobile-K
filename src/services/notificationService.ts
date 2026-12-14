@@ -2,6 +2,7 @@
  * notificationService.ts — Layanan Push Notification KampusMarket
  *
  * Menyediakan:
+ *  - Handler foreground    : setNotificationHandler agar banner, daftar, dan suara tetap tampil
  *  - isPushSupported()     : mengecek dukungan perangkat fisik & build (bukan Expo Go)
  *  - registerForPush()     : buat channel Android → cek/minta izin → ambil Expo Push Token
  *  - saveTokenToServer()   : simpan/upsert token ke tabel Supabase `push_tokens` via authFetch
@@ -18,6 +19,33 @@ import { Platform } from 'react-native';
 
 import { authFetch } from '@/services/apiClient';
 import { ApiError } from '@/utils/apiError';
+
+// ─── Konfigurasi Foreground Notification Handler ────────────────────────────────
+
+/**
+ * Mengatur agar notifikasi tetap tampil saat aplikasi sedang terbuka (foreground),
+ * baik sebagai banner, di daftar notifikasi, maupun memainkan suara.
+ * Dilewati di Expo Go (storeClient) dan web, serta dibungkus try/catch agar
+ * tidak crash jika modul native tidak tersedia.
+ */
+if (
+  Platform.OS !== 'web' &&
+  Constants.executionEnvironment !== 'storeClient' &&
+  typeof Notifications.setNotificationHandler === 'function'
+) {
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+  } catch {
+    // Abaikan jika native notification handler gagal dipasang di lingkungan terbatas
+  }
+}
 
 // ─── Tipe Data ────────────────────────────────────────────────────────────────
 

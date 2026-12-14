@@ -7,6 +7,7 @@
  * Fitur:
  *  - Header dengan tombol "Kembali"
  *  - Kartu "Status Notifikasi": dukungan perangkat, status izin, dan status pendaftaran
+ *  - Kartu "Notifikasi Terakhir": listener notifikasi masuk (judul, isi, waktu terima)
  *  - Tombol "Daftarkan Perangkat": jalankan registerForPush() lalu saveTokenToServer()
  *  - Tampilan token dengan Text selectable agar bisa disalin lewat tekan lama
  *  - Penanganan state loading (ActivityIndicator), error (pesan + "Coba Lagi"),
@@ -45,6 +46,28 @@ import { ApiError } from '@/utils/apiError';
 
 type PermissionDisplayStatus = 'unknown' | RegisterPushStatus;
 
+interface LastNotificationItem {
+  title: string;
+  body: string;
+  receivedAt: string;
+}
+
+function formatNotificationTime(timestamp?: number): string {
+  const date =
+    typeof timestamp === 'number' && timestamp > 0
+      ? new Date(timestamp < 1e12 ? timestamp * 1000 : timestamp)
+      : new Date();
+
+  return date.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 function getPermissionLabel(status: PermissionDisplayStatus): string {
   switch (status) {
     case 'granted':
@@ -70,9 +93,33 @@ export default function NotifikasiScreen() {
     );
   const [token, setToken] = useState<string | null>(null);
   const [isRegistered, setIsRegistered] = useState(false);
+  const [lastNotification, setLastNotification] =
+    useState<LastNotificationItem | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Pasang listener notifikasi masuk saat perangkat mendukung push notification
+  useEffect(() => {
+    if (!isPushSupported().supported) {
+      return;
+    }
+
+    const subscription = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        const { title, body } = notification.request.content;
+        setLastNotification({
+          title: title?.trim() || 'Notifikasi Baru',
+          body: body?.trim() || '-',
+          receivedAt: formatNotificationTime(notification.date),
+        });
+      }
+    );
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
 
   // Periksa status izin awal secara aman tanpa meminta dialog paksa
   useEffect(() => {
@@ -327,6 +374,78 @@ export default function NotifikasiScreen() {
                 {isRegistered ? 'Terdaftar' : 'Belum terdaftar'}
               </Text>
             </View>
+          </View>
+
+          {/* ── Kartu "Notifikasi Terakhir" ─────────────────────────────── */}
+          <View
+            style={styles.statusCard}
+            accessibilityRole="summary"
+            accessibilityLabel={
+              lastNotification
+                ? `Notifikasi Terakhir: ${lastNotification.title}. ${lastNotification.body}. Waktu terima ${lastNotification.receivedAt}`
+                : 'Notifikasi Terakhir: Belum ada notifikasi'
+            }
+          >
+            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+              <View style={styles.cardTitleGroup}>
+                <Ionicons
+                  name="mail-unread-outline"
+                  size={20}
+                  color="#1D4ED8"
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.cardTitle}>Notifikasi Terakhir</Text>
+              </View>
+              {lastNotification && (
+                <View style={[styles.statusBadge, styles.statusBadgeReady]}>
+                  <Text
+                    style={[styles.statusBadgeText, styles.statusBadgeTextReady]}
+                  >
+                    Diterima
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {lastNotification ? (
+              <View
+                style={styles.lastNotificationContent}
+                importantForAccessibility="no"
+              >
+                <Text style={styles.lastNotificationTitle}>
+                  {lastNotification.title}
+                </Text>
+                <Text style={styles.lastNotificationBody}>
+                  {lastNotification.body}
+                </Text>
+                <View style={styles.lastNotificationTimeRow}>
+                  <Ionicons
+                    name="time-outline"
+                    size={15}
+                    color="#1D4ED8"
+                    importantForAccessibility="no"
+                  />
+                  <Text style={styles.lastNotificationTime}>
+                    {lastNotification.receivedAt}
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <View
+                style={styles.emptyNotificationBox}
+                importantForAccessibility="no"
+              >
+                <Ionicons
+                  name="notifications-off-outline"
+                  size={20}
+                  color="#64748B"
+                  importantForAccessibility="no"
+                />
+                <Text style={styles.emptyNotificationText}>
+                  Belum ada notifikasi
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* ── State Loading ───────────────────────────────────────────── */}
@@ -661,6 +780,53 @@ const styles = StyleSheet.create({
   },
   detailValueDanger: {
     color: '#DC2626',
+  },
+
+  // Kartu Notifikasi Terakhir
+  lastNotificationContent: {
+    gap: 8,
+  },
+  lastNotificationTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  lastNotificationBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#334155',
+  },
+  lastNotificationTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  lastNotificationTime: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1D4ED8',
+  },
+  emptyNotificationBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+  },
+  emptyNotificationText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
   },
 
   // Feedback loading & error
