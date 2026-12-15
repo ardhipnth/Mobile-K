@@ -16,6 +16,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
 import { registerForPush, saveTokenToServer } from '@/services/notificationService';
 
 // ─── Guard: Redirect berdasarkan status autentikasi ───────────────────────────
@@ -25,6 +26,8 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const segments = useSegments();
   const hasRegisteredPushRef = useRef(false);
+
+  useNotificationNavigation();
 
   useEffect(() => {
     // Tunggu sampai sesi selesai dimuat
