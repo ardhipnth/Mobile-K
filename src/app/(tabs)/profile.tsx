@@ -2,9 +2,11 @@
  * Halaman Profil KampusMarket
  *
  * Menampilkan informasi akun pengguna yang login:
- *  - Avatar inisial (huruf pertama nama)
- *  - Nama lengkap dan email
- *  - Status verifikasi NIM
+ *  - Avatar inisial (huruf pertama nama tampilan)
+ *  - Nama tampilan dari state global + form ubah nama (maks 40 karakter)
+ *  - Email dan status verifikasi NIM
+ *  - Fitur aplikasi termasuk tombol Pengaturan (/settings)
+ *  - Mendukung tema Terang/Gelap lewat useAppTheme
  *  - Tombol Logout dengan konfirmasi
  *
  * Aksesibilitas: setiap elemen interaktif punya accessibilityLabel,
@@ -14,7 +16,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,25 +25,61 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomNav, TabKey } from '@/components/BottomNav';
 import { useAuth } from '@/context/AuthContext';
+import { useUserProfile } from '@/context/UserProfileContext';
+import { useAppTheme } from '@/utils/appTheme';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
+  const { displayName, setDisplayName } = useUserProfile();
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
+
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [currentTab, setCurrentTab] = useState<TabKey>('profil');
 
-  // Ambil inisial nama (maks 2 huruf) untuk avatar
-  const initials = (user?.name ?? 'M')
+  // State input ubah nama tampilan (langsung di komponen utama agar keyboard tidak menutup)
+  const [nameInput, setNameInput] = useState(displayName);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameSavedMessage, setNameSavedMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNameInput(displayName);
+  }, [displayName]);
+
+  // Ambil inisial nama tampilan (maks 2 huruf) untuk avatar
+  const initials = displayName
     .split(' ')
+    .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('');
+
+  // ── Handler Simpan Nama Tampilan ───────────────────────────────────────────
+  const handleSaveName = () => {
+    const trimmed = nameInput.trim();
+    if (trimmed.length === 0) {
+      setNameError('Nama tampilan tidak boleh kosong.');
+      setNameSavedMessage(null);
+      return;
+    }
+    if (trimmed.length > 40) {
+      setNameError('Nama tampilan maksimal 40 karakter.');
+      setNameSavedMessage(null);
+      return;
+    }
+
+    setNameError(null);
+    setDisplayName(trimmed);
+    setNameInput(trimmed);
+    setNameSavedMessage('Nama tampilan berhasil diperbarui.');
+  };
 
   // ── Handler Logout ─────────────────────────────────────────────────────────
   const handleLogout = () => {
@@ -57,33 +95,33 @@ export default function ProfileScreen() {
             setIsLoggingOut(true);
             try {
               await logout();
-              // Navigasi ke login setelah state direset
               router.replace('/(auth)/login' as any);
             } finally {
               setIsLoggingOut(false);
             }
           },
         },
-      ],
+      ]
     );
   };
 
-  // ── Handler Navigasi ke Sensor ────────────────────────────────────────────
+  // ── Handler Navigasi Fitur ─────────────────────────────────────────────────
+  const handleSettingsPress = () => {
+    router.push('/settings' as any);
+  };
+
   const handleSensorPress = () => {
     router.push('/(tabs)/sensor' as any);
   };
 
-  // ── Handler Navigasi ke Wishlist ──────────────────────────────────────────
   const handleWishlistPress = () => {
     router.push('/wishlist' as any);
   };
 
-  // ── Handler Navigasi ke Lokasi Saya ───────────────────────────────────────
   const handleLocationPress = () => {
     router.push('/lokasi' as any);
   };
 
-  // ── Handler Navigasi ke Notifikasi ────────────────────────────────────────
   const handleNotificationsPress = () => {
     router.push('/notifikasi' as any);
   };
@@ -99,47 +137,98 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
 
-      <View style={styles.screenContainer}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {/* ── Header Halaman ─────────────────────────────────────────────── */}
-          <View style={styles.pageHeader}>
-            <Text style={styles.pageTitle}>Profil Saya</Text>
-            <Text style={styles.pageSubtitle}>Informasi akun KampusMarket</Text>
+          <View style={styles.pageHeaderRow}>
+            <View style={styles.pageHeaderTextWrap}>
+              <Text style={[styles.pageTitle, { color: colors.textPrimary }]}>
+                Profil Saya
+              </Text>
+              <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
+                Informasi akun KampusMarket
+              </Text>
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.headerSettingsButton,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={handleSettingsPress}
+              accessibilityRole="button"
+              accessibilityLabel="Pengaturan"
+              accessibilityHint="Buka halaman pengaturan tampilan dan status aplikasi"
+            >
+              <Ionicons
+                name="settings-outline"
+                size={20}
+                color={colors.accent}
+                importantForAccessibility="no"
+              />
+            </Pressable>
           </View>
 
           {/* ── Kartu Avatar & Nama ────────────────────────────────────────── */}
           <View
-            style={styles.profileCard}
+            style={[
+              styles.profileCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}
             accessibilityRole="summary"
-            accessibilityLabel={`Profil: ${user?.name ?? 'Mahasiswa'}, ${user?.email ?? ''}`}
+            accessibilityLabel={`Profil: ${displayName}, ${user?.email ?? ''}`}
           >
             {/* Avatar Inisial */}
             <View
-              style={styles.avatarCircle}
+              style={[
+                styles.avatarCircle,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.accentBorder,
+                },
+              ]}
               importantForAccessibility="no"
             >
-              <Text style={styles.avatarText} importantForAccessibility="no">
+              <Text
+                style={[styles.avatarText, { color: colors.accentText }]}
+                importantForAccessibility="no"
+              >
                 {initials || 'M'}
               </Text>
             </View>
 
             {/* Nama & Email */}
-            <Text style={styles.userName}>
-              {user?.name ?? 'Mahasiswa'}
+            <Text style={[styles.userName, { color: colors.textPrimary }]}>
+              {displayName}
             </Text>
-            <Text style={styles.userEmail}>
+            <Text style={[styles.userEmail, { color: colors.textSecondary }]}>
               {user?.email ?? 'email@kampus.ac.id'}
             </Text>
 
             {/* Badge NIM Terverifikasi */}
             <View
-              style={styles.nimBadge}
+              style={[
+                styles.nimBadge,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.accentBorder,
+                },
+              ]}
               accessibilityRole="text"
               accessibilityLabel={
                 user?.nim
@@ -150,48 +239,170 @@ export default function ProfileScreen() {
               <Ionicons
                 name="shield-checkmark"
                 size={14}
-                color="#0F766E"
+                color={colors.accentText}
                 importantForAccessibility="no"
               />
-              <Text style={styles.nimBadgeText} importantForAccessibility="no">
-                {user?.nim ? `NIM ${user.nim} · Terverifikasi` : 'Mahasiswa Aktif · Terverifikasi'}
+              <Text
+                style={[styles.nimBadgeText, { color: colors.accentText }]}
+                importantForAccessibility="no"
+              >
+                {user?.nim
+                  ? `NIM ${user.nim} · Terverifikasi`
+                  : 'Mahasiswa Aktif · Terverifikasi'}
               </Text>
             </View>
           </View>
 
+          {/* ── Ubah Nama Tampilan ─────────────────────────────────────────── */}
+          <View
+            style={[
+              styles.editSection,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+              Nama Tampilan
+            </Text>
+            <View style={styles.editForm}>
+              <TextInput
+                value={nameInput}
+                onChangeText={(text) => {
+                  setNameInput(text);
+                  if (nameError) setNameError(null);
+                  if (nameSavedMessage) setNameSavedMessage(null);
+                }}
+                placeholder="Masukkan nama tampilan (maks 40 karakter)"
+                placeholderTextColor={colors.textMuted}
+                maxLength={40}
+                returnKeyType="done"
+                onSubmitEditing={handleSaveName}
+                style={[
+                  styles.nameInput,
+                  {
+                    backgroundColor: colors.inputBg,
+                    borderColor: nameError ? colors.danger : colors.inputBorder,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                accessibilityLabel="Input nama tampilan"
+                accessibilityHint="Ketik nama tampilan baru, maksimal 40 karakter"
+              />
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.saveNameButton,
+                  { backgroundColor: colors.accent },
+                  pressed && styles.buttonPressed,
+                ]}
+                onPress={handleSaveName}
+                accessibilityRole="button"
+                accessibilityLabel="Simpan nama tampilan"
+                accessibilityHint="Menyimpan perubahan nama tampilan ke profil"
+              >
+                <Text style={styles.saveNameButtonText} importantForAccessibility="no">
+                  Simpan
+                </Text>
+              </Pressable>
+            </View>
+
+            {nameError && (
+              <Text
+                style={[styles.feedbackError, { color: colors.danger }]}
+                accessibilityRole="alert"
+              >
+                {nameError}
+              </Text>
+            )}
+            {nameSavedMessage && !nameError && (
+              <Text
+                style={[styles.feedbackSuccess, { color: colors.accentText }]}
+                accessibilityRole="text"
+              >
+                {nameSavedMessage}
+              </Text>
+            )}
+          </View>
+
           {/* ── Informasi Akun (Detail Row) ────────────────────────────────── */}
-          <View style={styles.infoSection}>
-            <Text style={styles.sectionTitle}>Informasi Akun</Text>
+          <View
+            style={[
+              styles.infoSection,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+              Informasi Akun
+            </Text>
 
             {/* Baris Nama */}
             <View
-              style={styles.infoRow}
+              style={[styles.infoRow, { borderTopColor: colors.border }]}
               accessibilityRole="text"
-              accessibilityLabel={`Nama lengkap: ${user?.name ?? '-'}`}
+              accessibilityLabel={`Nama tampilan: ${displayName}`}
             >
-              <View style={styles.infoIconWrapper} importantForAccessibility="no">
-                <Ionicons name="person-outline" size={18} color="#0F766E" importantForAccessibility="no" />
+              <View
+                style={[styles.infoIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={18}
+                  color={colors.accentText}
+                  importantForAccessibility="no"
+                />
               </View>
               <View style={styles.infoContent}>
-                <Text style={styles.infoLabel} importantForAccessibility="no">Nama Lengkap</Text>
-                <Text style={styles.infoValue} importantForAccessibility="no">
-                  {user?.name ?? '-'}
+                <Text
+                  style={[styles.infoLabel, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
+                  Nama Tampilan
+                </Text>
+                <Text
+                  style={[styles.infoValue, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
+                  {displayName}
                 </Text>
               </View>
             </View>
 
             {/* Baris Email */}
             <View
-              style={styles.infoRow}
+              style={[styles.infoRow, { borderTopColor: colors.border }]}
               accessibilityRole="text"
               accessibilityLabel={`Email: ${user?.email ?? '-'}`}
             >
-              <View style={styles.infoIconWrapper} importantForAccessibility="no">
-                <Ionicons name="mail-outline" size={18} color="#0F766E" importantForAccessibility="no" />
+              <View
+                style={[styles.infoIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
+                <Ionicons
+                  name="mail-outline"
+                  size={18}
+                  color={colors.accentText}
+                  importantForAccessibility="no"
+                />
               </View>
               <View style={styles.infoContent}>
-                <Text style={styles.infoLabel} importantForAccessibility="no">Email</Text>
-                <Text style={styles.infoValue} importantForAccessibility="no">
+                <Text
+                  style={[styles.infoLabel, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
+                  Email
+                </Text>
+                <Text
+                  style={[styles.infoValue, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
                   {user?.email ?? '-'}
                 </Text>
               </View>
@@ -199,16 +410,36 @@ export default function ProfileScreen() {
 
             {/* Baris NIM */}
             <View
-              style={[styles.infoRow, styles.infoRowLast]}
+              style={[
+                styles.infoRow,
+                styles.infoRowLast,
+                { borderTopColor: colors.border },
+              ]}
               accessibilityRole="text"
               accessibilityLabel={`NIM: ${user?.nim ?? '-'}`}
             >
-              <View style={styles.infoIconWrapper} importantForAccessibility="no">
-                <Ionicons name="card-outline" size={18} color="#0F766E" importantForAccessibility="no" />
+              <View
+                style={[styles.infoIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
+                <Ionicons
+                  name="card-outline"
+                  size={18}
+                  color={colors.accentText}
+                  importantForAccessibility="no"
+                />
               </View>
               <View style={styles.infoContent}>
-                <Text style={styles.infoLabel} importantForAccessibility="no">NIM</Text>
-                <Text style={styles.infoValue} importantForAccessibility="no">
+                <Text
+                  style={[styles.infoLabel, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
+                  NIM
+                </Text>
+                <Text
+                  style={[styles.infoValue, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
                   {user?.nim ?? '-'}
                 </Text>
               </View>
@@ -216,40 +447,106 @@ export default function ProfileScreen() {
           </View>
 
           {/* ── Seksi Fitur ─────────────────────────────────────────────────── */}
-          <View style={styles.featureSection}>
-            <Text style={styles.sectionTitle}>Fitur</Text>
+          <View
+            style={[
+              styles.featureSection,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+              Fitur
+            </Text>
+
+            {/* Tombol Pengaturan */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.featureRow,
+                { borderTopColor: colors.border },
+                pressed && { backgroundColor: colors.surfaceMuted },
+              ]}
+              onPress={handleSettingsPress}
+              accessibilityRole="button"
+              accessibilityLabel="Pengaturan, buka halaman tema dan status aplikasi"
+              accessibilityHint="Navigasi ke halaman pengaturan untuk mengubah tema dan melihat status aplikasi"
+            >
+              <View
+                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={18}
+                  color={colors.accentText}
+                  importantForAccessibility="no"
+                />
+              </View>
+              <View style={styles.featureContent}>
+                <Text
+                  style={[styles.featureLabel, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
+                  Pengaturan
+                </Text>
+                <Text
+                  style={[styles.featureDesc, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
+                  Tema Terang/Gelap dan status aplikasi
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={colors.textMuted}
+                importantForAccessibility="no"
+              />
+            </Pressable>
 
             {/* Tombol Sensor Gerak */}
             <Pressable
               style={({ pressed }) => [
                 styles.featureRow,
-                pressed && styles.featureRowPressed,
+                { borderTopColor: colors.border },
+                pressed && { backgroundColor: colors.surfaceMuted },
               ]}
               onPress={handleSensorPress}
               accessibilityRole="button"
               accessibilityLabel="Sensor Gerak, buka halaman pembaca accelerometer"
               accessibilityHint="Navigasi ke halaman yang menampilkan data accelerometer perangkat secara real-time"
             >
-              <View style={styles.featureIconWrapper} importantForAccessibility="no">
+              <View
+                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
                 <Ionicons
                   name="phone-portrait-outline"
                   size={18}
-                  color="#0F766E"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
               </View>
               <View style={styles.featureContent}>
-                <Text style={styles.featureLabel} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureLabel, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
                   Sensor Gerak
                 </Text>
-                <Text style={styles.featureDesc} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureDesc, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
                   Baca data accelerometer perangkat
                 </Text>
               </View>
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color="#CBD5E1"
+                color={colors.textMuted}
                 importantForAccessibility="no"
               />
             </Pressable>
@@ -258,33 +555,43 @@ export default function ProfileScreen() {
             <Pressable
               style={({ pressed }) => [
                 styles.featureRow,
-                pressed && styles.featureRowPressed,
+                { borderTopColor: colors.border },
+                pressed && { backgroundColor: colors.surfaceMuted },
               ]}
               onPress={handleWishlistPress}
               accessibilityRole="button"
               accessibilityLabel="Wishlist Saya, buka daftar barang yang ingin dibeli"
               accessibilityHint="Navigasi ke halaman wishlist untuk melihat dan mengelola daftar belanja"
             >
-              <View style={styles.featureIconWrapper} importantForAccessibility="no">
+              <View
+                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
                 <Ionicons
                   name="heart-outline"
                   size={18}
-                  color="#0F766E"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
               </View>
               <View style={styles.featureContent}>
-                <Text style={styles.featureLabel} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureLabel, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
                   Wishlist Saya
                 </Text>
-                <Text style={styles.featureDesc} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureDesc, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
                   Barang yang ingin kamu cari atau beli
                 </Text>
               </View>
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color="#CBD5E1"
+                color={colors.textMuted}
                 importantForAccessibility="no"
               />
             </Pressable>
@@ -293,33 +600,43 @@ export default function ProfileScreen() {
             <Pressable
               style={({ pressed }) => [
                 styles.featureRow,
-                pressed && styles.featureRowPressed,
+                { borderTopColor: colors.border },
+                pressed && { backgroundColor: colors.surfaceMuted },
               ]}
               onPress={handleLocationPress}
               accessibilityRole="button"
               accessibilityLabel="Lokasi Saya, buka halaman pengambilan lokasi GPS"
               accessibilityHint="Navigasi ke halaman untuk melihat posisi dan koordinat area kampus"
             >
-              <View style={styles.featureIconWrapper} importantForAccessibility="no">
+              <View
+                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
                 <Ionicons
                   name="location-outline"
                   size={18}
-                  color="#0F766E"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
               </View>
               <View style={styles.featureContent}>
-                <Text style={styles.featureLabel} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureLabel, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
                   Lokasi Saya
                 </Text>
-                <Text style={styles.featureDesc} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureDesc, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
                   Cek koordinat GPS dan area kampus
                 </Text>
               </View>
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color="#CBD5E1"
+                color={colors.textMuted}
                 importantForAccessibility="no"
               />
             </Pressable>
@@ -328,33 +645,43 @@ export default function ProfileScreen() {
             <Pressable
               style={({ pressed }) => [
                 styles.featureRow,
-                pressed && styles.featureRowPressed,
+                { borderTopColor: colors.border },
+                pressed && { backgroundColor: colors.surfaceMuted },
               ]}
               onPress={handleNotificationsPress}
               accessibilityRole="button"
               accessibilityLabel="Notifikasi, buka halaman pendaftaran push notification"
               accessibilityHint="Navigasi ke halaman untuk mendaftarkan perangkat dan melihat status notifikasi"
             >
-              <View style={styles.featureIconWrapper} importantForAccessibility="no">
+              <View
+                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
+                importantForAccessibility="no"
+              >
                 <Ionicons
                   name="notifications-outline"
                   size={18}
-                  color="#0F766E"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
               </View>
               <View style={styles.featureContent}>
-                <Text style={styles.featureLabel} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureLabel, { color: colors.textPrimary }]}
+                  importantForAccessibility="no"
+                >
                   Notifikasi
                 </Text>
-                <Text style={styles.featureDesc} importantForAccessibility="no">
+                <Text
+                  style={[styles.featureDesc, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
                   Atur dan daftarkan push notification perangkat
                 </Text>
               </View>
               <Ionicons
                 name="chevron-forward"
                 size={18}
-                color="#CBD5E1"
+                color={colors.textMuted}
                 importantForAccessibility="no"
               />
             </Pressable>
@@ -364,6 +691,10 @@ export default function ProfileScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.logoutButton,
+              {
+                backgroundColor: colors.dangerBg,
+                borderColor: colors.dangerBorder,
+              },
               pressed && styles.buttonPressed,
               isLoggingOut && styles.buttonDisabled,
             ]}
@@ -375,16 +706,19 @@ export default function ProfileScreen() {
             accessibilityState={{ disabled: isLoggingOut, busy: isLoggingOut }}
           >
             {isLoggingOut ? (
-              <ActivityIndicator color="#DC2626" size="small" />
+              <ActivityIndicator color={colors.danger} size="small" />
             ) : (
               <>
                 <Ionicons
                   name="log-out-outline"
                   size={20}
-                  color="#DC2626"
+                  color={colors.danger}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.logoutButtonText} importantForAccessibility="no">
+                <Text
+                  style={[styles.logoutButtonText, { color: colors.danger }]}
+                  importantForAccessibility="no"
+                >
                   Keluar dari Akun
                 </Text>
               </>
@@ -392,16 +726,13 @@ export default function ProfileScreen() {
           </Pressable>
 
           {/* Catatan Keamanan */}
-          <Text style={styles.securityNote}>
+          <Text style={[styles.securityNote, { color: colors.textMuted }]}>
             Sesi kamu aman dan terenkripsi. Token tidak pernah disimpan di tempat yang tidak aman.
           </Text>
         </ScrollView>
 
         {/* Bottom Navigation */}
-        <BottomNav
-          activeTab={currentTab}
-          onTabPress={handleTabPress}
-        />
+        <BottomNav activeTab={currentTab} onTabPress={handleTabPress} />
       </View>
     </SafeAreaView>
   );
@@ -412,7 +743,6 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
   },
   screenContainer: {
     flex: 1,
@@ -424,24 +754,35 @@ const styles = StyleSheet.create({
   },
 
   // Header Halaman
-  pageHeader: {
+  pageHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 20,
+  },
+  pageHeaderTextWrap: {
+    flex: 1,
   },
   pageTitle: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0F172A',
     letterSpacing: -0.3,
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#64748B',
     marginTop: 2,
+  },
+  headerSettingsButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Kartu Profil
   profileCard: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
@@ -456,37 +797,30 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
     borderWidth: 3,
-    borderColor: '#99F6E4',
   },
   avatarText: {
     fontSize: 30,
     fontWeight: '800',
-    color: '#0F766E',
   },
   userName: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
     marginBottom: 4,
     textAlign: 'center',
   },
   userEmail: {
     fontSize: 14,
-    color: '#475569',
     marginBottom: 14,
     textAlign: 'center',
   },
   nimBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#99F6E4',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -495,12 +829,64 @@ const styles = StyleSheet.create({
   nimBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#0F766E',
+  },
+
+  // Seksi Ubah Nama Tampilan
+  editSection: {
+    borderRadius: 16,
+    marginBottom: 20,
+    paddingBottom: 16,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  editForm: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+  },
+  nameInput: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  saveNameButton: {
+    minWidth: 76,
+    minHeight: 44,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveNameButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  feedbackError: {
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 16,
+    marginTop: 8,
+  },
+  feedbackSuccess: {
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 16,
+    marginTop: 8,
   },
 
   // Seksi Informasi Akun
   infoSection: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     marginBottom: 20,
     shadowColor: '#0F172A',
@@ -513,7 +899,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#64748B',
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 8,
@@ -526,7 +911,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
     minHeight: 56,
   },
   infoRowLast: {
@@ -536,7 +920,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -547,7 +930,6 @@ const styles = StyleSheet.create({
   infoLabel: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#94A3B8',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
     marginBottom: 2,
@@ -555,12 +937,10 @@ const styles = StyleSheet.create({
   infoValue: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#0F172A',
   },
 
   // Seksi Fitur
   featureSection: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     marginBottom: 20,
     shadowColor: '#0F172A',
@@ -576,17 +956,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
     minHeight: 56,
-  },
-  featureRowPressed: {
-    backgroundColor: '#F8FAFC',
   },
   featureIconWrapper: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -597,12 +972,10 @@ const styles = StyleSheet.create({
   featureLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#0F172A',
     marginBottom: 2,
   },
   featureDesc: {
     fontSize: 12,
-    color: '#64748B',
   },
 
   // Tombol Logout
@@ -613,16 +986,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#FEF2F2',
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#FCA5A5',
     marginBottom: 16,
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
   logoutButtonText: {
-    color: '#DC2626',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -638,7 +1008,6 @@ const styles = StyleSheet.create({
   securityNote: {
     textAlign: 'center',
     fontSize: 11,
-    color: '#94A3B8',
     lineHeight: 16,
     paddingHorizontal: 8,
   },

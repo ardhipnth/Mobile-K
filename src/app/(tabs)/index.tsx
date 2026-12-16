@@ -2,6 +2,7 @@ import { BottomNav, TabKey } from '@/components/BottomNav';
 import { ProductCard, ProductItem } from '@/components/ProductCard';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/context/AuthContext';
+import { useUserProfile } from '@/context/UserProfileContext';
 import { getProducts } from '@/services/productService';
 import {
   addToWishlist,
@@ -110,7 +111,8 @@ const FACULTY_CATEGORIES: FacultyCategory[] = [
 
 
 export default function HomeScreen() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
+  const { displayName } = useUserProfile();
   const router = useRouter();
   const [selectedFaculty, setSelectedFaculty] = useState<string | null>(null);
   const [currentTab, setCurrentTab] = useState<TabKey>('beranda');
@@ -386,7 +388,7 @@ export default function HomeScreen() {
       {/* 2. Judul Sambutan & 3. Teks Informasi Singkat */}
       <View style={styles.welcomeSection}>
         <Text style={styles.welcomeTitle}>
-          Halo, {user?.name?.split(' ')[0] ?? 'Mahasiswa'}! 👋
+          Halo, {displayName}! 👋
         </Text>
         <Text style={styles.infoText}>
           Temukan dan jual barang bekas kebutuhan kuliah secara aman antar teman satu almamater.

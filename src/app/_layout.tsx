@@ -16,6 +16,10 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import {
+  UserProfileProvider,
+  useUserProfile,
+} from '@/context/UserProfileContext';
 import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
 import { registerForPush, saveTokenToServer } from '@/services/notificationService';
 
@@ -23,6 +27,7 @@ import { registerForPush, saveTokenToServer } from '@/services/notificationServi
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
+  const { isHydrated } = useUserProfile();
   const router = useRouter();
   const segments = useSegments();
   const hasRegisteredPushRef = useRef(false);
@@ -68,8 +73,8 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     })();
   }, [isAuthenticated, isLoading]);
 
-  // Tampilan loading saat sesi sedang dicek
-  if (isLoading) {
+  // Tampilan loading saat sesi atau profil sedang dimuat agar tidak ada kedipan nilai lama
+  if (isLoading || (isAuthenticated && !isHydrated)) {
     return (
       <View style={loadingStyles.container} accessibilityLabel="Memuat aplikasi" accessibilityRole="progressbar">
         <ActivityIndicator size="large" color="#0F766E" />
@@ -95,12 +100,14 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AuthGuard>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          </Stack>
-        </AuthGuard>
+        <UserProfileProvider>
+          <AuthGuard>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            </Stack>
+          </AuthGuard>
+        </UserProfileProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );
