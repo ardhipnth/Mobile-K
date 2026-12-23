@@ -44,7 +44,9 @@ export async function notifyUnauthorized(): Promise<void> {
     try {
       promises.push(listener());
     } catch (err) {
-      console.error('[apiClient] Error pada unauthorized listener:', err);
+      if (__DEV__) {
+        console.error('[apiClient] Error pada unauthorized listener:', err);
+      }
     }
   });
   await Promise.all(promises);
@@ -137,21 +139,54 @@ export async function authFetch(
     ...customHeaders,
   };
 
-  // 5. Kirim HTTP request ke server (tanpa logging token ke console)
-  //    Bungkus dengan try/catch untuk menangkap kegagalan jaringan:
-  //    fetch() melempar TypeError bila tidak ada internet atau DNS gagal.
+  // 5. Kirim HTTP request ke server dengan timeout 15 detik (tanpa logging token)
+  const REQUEST_TIMEOUT_MS = 15_000;
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const callerSignal = options?.signal;
+
+  const onCallerAbort = () => {
+    timeoutController.abort();
+  };
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      timeoutController.abort();
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, REQUEST_TIMEOUT_MS);
+
   let response: Response;
   try {
     response = await fetch(url, {
       ...options,
       headers,
+      signal: timeoutController.signal,
     });
-  } catch {
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(
+        'network',
+        'Waktu permintaan habis. Periksa koneksi internet Anda dan coba lagi.'
+      );
+    }
+    if (callerSignal?.aborted) {
+      throw err;
+    }
     // Tidak ada response sama sekali → kegagalan di sisi jaringan
     throw new ApiError(
       'network',
       'Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi.'
     );
+  } finally {
+    clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 
   // 6. Penanganan status 401 Unauthorized:

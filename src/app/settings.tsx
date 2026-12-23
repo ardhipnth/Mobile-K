@@ -352,6 +352,9 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 36,
     gap: 16,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   card: {
     borderRadius: 16,

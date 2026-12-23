@@ -182,7 +182,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       } catch (error) {
-        console.error('[AuthContext] Gagal memulihkan sesi:', error);
+        if (__DEV__) {
+          console.error('[AuthContext] Gagal memulihkan sesi:', error);
+        }
       }
 
       if (isMounted) {
@@ -300,7 +302,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Hapus data profil user dari SecureStore
       await deleteUserData();
     } catch (error) {
-      console.error('[AuthContext] Gagal logout:', error);
+      if (__DEV__) {
+        console.error('[AuthContext] Gagal logout:', error);
+      }
     } finally {
       setState({
         user: null,

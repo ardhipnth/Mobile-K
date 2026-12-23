@@ -503,8 +503,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 32,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
-  centerContainer: { flexGrow: 1, justifyContent: 'center' },
+  centerContainer: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
 
   // Kartu wishlist
   card: {

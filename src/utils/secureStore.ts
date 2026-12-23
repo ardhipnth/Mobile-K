@@ -43,7 +43,9 @@ export async function setSecureItem(key: string, value: string): Promise<void> {
       await AsyncStorage.setItem(key, value);
     }
   } catch (error) {
-    console.error(`[SecureStore] Gagal menyimpan data untuk key "${key}":`, error);
+    if (__DEV__) {
+      console.error(`[SecureStore] Gagal menyimpan data untuk key "${key}":`, error);
+    }
     throw error;
   }
 }
@@ -62,7 +64,9 @@ export async function getSecureItem(key: string): Promise<string | null> {
       return await AsyncStorage.getItem(key);
     }
   } catch (error) {
-    console.error(`[SecureStore] Gagal mengambil data untuk key "${key}":`, error);
+    if (__DEV__) {
+      console.error(`[SecureStore] Gagal mengambil data untuk key "${key}":`, error);
+    }
     return null;
   }
 }
@@ -81,7 +85,9 @@ export async function deleteSecureItem(key: string): Promise<void> {
       await AsyncStorage.removeItem(key);
     }
   } catch (error) {
-    console.error(`[SecureStore] Gagal menghapus data untuk key "${key}":`, error);
+    if (__DEV__) {
+      console.error(`[SecureStore] Gagal menghapus data untuk key "${key}":`, error);
+    }
   }
 }
 

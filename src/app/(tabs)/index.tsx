@@ -712,6 +712,9 @@ const styles = StyleSheet.create({
   },
   listContentContainer: {
     paddingBottom: 20,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   headerContentWrapper: {
     paddingTop: 8,

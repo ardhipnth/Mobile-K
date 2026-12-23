@@ -11,10 +11,18 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { type ErrorBoundaryProps, Stack, useRouter, useSegments } from 'expo-router';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { IS_ENV_VALID, IS_PROD } from '@/constants/env';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import {
   UserProfileProvider,
@@ -117,9 +125,98 @@ function ThemedStack() {
   );
 }
 
+// ─── Error Boundary Bawaan Expo Router ────────────────────────────────────────
+
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={fallbackStyles.container}>
+        <Ionicons
+          name="alert-circle-outline"
+          size={48}
+          color="#DC2626"
+          importantForAccessibility="no"
+        />
+        <Text style={fallbackStyles.title} accessibilityRole="header">
+          Terjadi kesalahan. Coba lagi
+        </Text>
+        <Pressable
+          style={({ pressed }) => [
+            fallbackStyles.button,
+            pressed && fallbackStyles.buttonPressed,
+          ]}
+          onPress={() => {
+            void retry();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Coba Lagi"
+          accessibilityHint="Memuat ulang tampilan aplikasi"
+        >
+          <Text style={fallbackStyles.buttonText} importantForAccessibility="no">
+            Coba Lagi
+          </Text>
+        </Pressable>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const fallbackStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 24,
+    gap: 16,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+  button: {
+    minHeight: 44,
+    minWidth: 120,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonPressed: {
+    opacity: 0.85,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+});
+
 // ─── Root Layout ──────────────────────────────────────────────────────────────
 
 export default function RootLayout() {
+  if (IS_PROD && !IS_ENV_VALID) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={fallbackStyles.container}>
+          <Ionicons
+            name="settings-outline"
+            size={48}
+            color="#1D4ED8"
+            importantForAccessibility="no"
+          />
+          <Text style={fallbackStyles.title} accessibilityRole="alert">
+            Konfigurasi aplikasi tidak lengkap
+          </Text>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
