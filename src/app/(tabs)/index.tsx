@@ -286,7 +286,8 @@ export default function HomeScreen() {
   };
 
   const handleSellPress = () => {
-    Alert.alert('Jual Barang', 'Formulir unggah barang bekas khusus mahasiswa.');
+    setCurrentTab('beranda');
+    router.push('/jual' as any);
   };
 
   const handleLogout = () => {
