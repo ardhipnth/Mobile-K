@@ -22,12 +22,14 @@ import {
 } from '@/context/UserProfileContext';
 import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
 import { registerForPush, saveTokenToServer } from '@/services/notificationService';
+import { useAppTheme } from '@/utils/appTheme';
 
 // ─── Guard: Redirect berdasarkan status autentikasi ───────────────────────────
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const { isHydrated } = useUserProfile();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const segments = useSegments();
   const hasRegisteredPushRef = useRef(false);
@@ -76,8 +78,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   // Tampilan loading saat sesi atau profil sedang dimuat agar tidak ada kedipan nilai lama
   if (isLoading || (isAuthenticated && !isHydrated)) {
     return (
-      <View style={loadingStyles.container} accessibilityLabel="Memuat aplikasi" accessibilityRole="progressbar">
-        <ActivityIndicator size="large" color="#0F766E" />
+      <View
+        style={[loadingStyles.container, { backgroundColor: colors.background }]}
+        accessibilityLabel="Memuat aplikasi"
+        accessibilityRole="progressbar"
+      >
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
@@ -90,9 +96,26 @@ const loadingStyles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#F8FAFC',
   },
 });
+
+// ─── Root Stack dengan background sesuai tema ─────────────────────────────────
+
+function ThemedStack() {
+  const { colors } = useAppTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
+      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
+  );
+}
 
 // ─── Root Layout ──────────────────────────────────────────────────────────────
 
@@ -102,10 +125,7 @@ export default function RootLayout() {
       <AuthProvider>
         <UserProfileProvider>
           <AuthGuard>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            </Stack>
+            <ThemedStack />
           </AuthGuard>
         </UserProfileProvider>
       </AuthProvider>

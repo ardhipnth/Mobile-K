@@ -43,6 +43,7 @@ import {
   saveTokenToServer,
 } from '@/services/notificationService';
 import { ApiError } from '@/utils/apiError';
+import { useAppTheme } from '@/utils/appTheme';
 
 type PermissionDisplayStatus = 'unknown' | RegisterPushStatus;
 
@@ -84,6 +85,7 @@ function getPermissionLabel(status: PermissionDisplayStatus): string {
 }
 
 export default function NotifikasiScreen() {
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
 
   const [supportInfo] = useState<PushSupportResult>(() => isPushSupported());
@@ -213,12 +215,17 @@ export default function NotifikasiScreen() {
   const isUnsupported = !supportInfo.supported || permissionStatus === 'unsupported';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
 
-      <View style={styles.screenContainer}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
         {/* ── Header dengan tombol Kembali ──────────────────────────────── */}
-        <View style={styles.header}>
+        <View
+          style={[
+            styles.header,
+            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+          ]}
+        >
           <Pressable
             style={({ pressed }) => [
               styles.backButton,
@@ -232,15 +239,21 @@ export default function NotifikasiScreen() {
             <Ionicons
               name="arrow-back"
               size={20}
-              color="#1D4ED8"
+              color={colors.accentText}
               importantForAccessibility="no"
             />
-            <Text style={styles.backButtonText} importantForAccessibility="no">
+            <Text
+              style={[styles.backButtonText, { color: colors.accentText }]}
+              importantForAccessibility="no"
+            >
               Kembali
             </Text>
           </Pressable>
 
-          <Text style={styles.headerTitle} accessibilityRole="header">
+          <Text
+            style={[styles.headerTitle, { color: colors.textPrimary }]}
+            accessibilityRole="header"
+          >
             Notifikasi
           </Text>
 
@@ -253,19 +266,37 @@ export default function NotifikasiScreen() {
         >
           {/* ── Banner Penjelasan Singkat ────────────────────────────────── */}
           <View
-            style={styles.infoBanner}
+            style={[
+              styles.infoBanner,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accentBorder,
+              },
+            ]}
             accessibilityRole="text"
             accessibilityLabel="Aktifkan notifikasi untuk menerima kabar terbaru tentang pesan dan barang kampus."
           >
-            <View style={styles.infoIconCircle} importantForAccessibility="no">
+            <View
+              style={[
+                styles.infoIconCircle,
+                { backgroundColor: isDark ? colors.surface : '#DBEAFE' },
+              ]}
+              importantForAccessibility="no"
+            >
               <Ionicons
                 name="notifications-outline"
                 size={22}
-                color="#1D4ED8"
+                color={colors.accentText}
                 importantForAccessibility="no"
               />
             </View>
-            <Text style={styles.infoBannerText} importantForAccessibility="no">
+            <Text
+              style={[
+                styles.infoBannerText,
+                { color: isDark ? colors.textPrimary : '#1E3A8A' },
+              ]}
+              importantForAccessibility="no"
+            >
               Daftarkan perangkatmu agar dapat menerima pemberitahuan pesan baru
               dan pembaruan transaksi di KampusMarket.
             </Text>
@@ -274,21 +305,39 @@ export default function NotifikasiScreen() {
           {/* ── Penjelasan Khusus Bila Tidak Didukung (Expo Go / Emulator) ── */}
           {isUnsupported && (
             <View
-              style={styles.unsupportedCard}
+              style={[
+                styles.unsupportedCard,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.accentBorder,
+                },
+              ]}
               accessibilityRole="alert"
               accessibilityLabel={`Perangkat tidak mendukung notifikasi. ${supportInfo.reason ?? ''}`}
             >
               <Ionicons
                 name="information-circle-outline"
                 size={24}
-                color="#1E40AF"
+                color={colors.accentText}
                 importantForAccessibility="no"
               />
               <View style={styles.unsupportedTextWrap}>
-                <Text style={styles.unsupportedTitle} importantForAccessibility="no">
+                <Text
+                  style={[
+                    styles.unsupportedTitle,
+                    { color: isDark ? colors.textPrimary : '#1E3A8A' },
+                  ]}
+                  importantForAccessibility="no"
+                >
                   Tidak Didukung di Lingkungan Ini
                 </Text>
-                <Text style={styles.unsupportedDesc} importantForAccessibility="no">
+                <Text
+                  style={[
+                    styles.unsupportedDesc,
+                    { color: isDark ? colors.textSecondary : '#1E40AF' },
+                  ]}
+                  importantForAccessibility="no"
+                >
                   {supportInfo.reason ??
                     'Push notification tidak tersedia di lingkungan saat ini.'}
                 </Text>
@@ -298,32 +347,44 @@ export default function NotifikasiScreen() {
 
           {/* ── Kartu "Status Notifikasi" ───────────────────────────────── */}
           <View
-            style={styles.statusCard}
+            style={[
+              styles.statusCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             accessibilityRole="summary"
             accessibilityLabel={`Status Notifikasi: Dukungan perangkat ${supportInfo.supported ? 'Didukung' : 'Tidak didukung'}, status izin ${getPermissionLabel(permissionStatus)}, status pendaftaran ${isRegistered ? 'Terdaftar' : 'Belum terdaftar'}`}
           >
-            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+            <View
+              style={[styles.cardHeaderRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
               <View style={styles.cardTitleGroup}>
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={20}
-                  color="#1D4ED8"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.cardTitle}>Status Notifikasi</Text>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Status Notifikasi
+                </Text>
               </View>
               <View
                 style={[
                   styles.statusBadge,
-                  isRegistered ? styles.statusBadgeReady : styles.statusBadgePending,
+                  {
+                    backgroundColor: isRegistered
+                      ? colors.accentSoft
+                      : colors.surfaceMuted,
+                  },
                 ]}
               >
                 <Text
                   style={[
                     styles.statusBadgeText,
-                    isRegistered
-                      ? styles.statusBadgeTextReady
-                      : styles.statusBadgeTextPending,
+                    {
+                      color: isRegistered ? colors.accentText : colors.textSecondary,
+                    },
                   ]}
                 >
                   {isRegistered ? 'Terdaftar' : 'Belum terdaftar'}
@@ -332,12 +393,18 @@ export default function NotifikasiScreen() {
             </View>
 
             {/* Baris 1: Dukungan perangkat */}
-            <View style={styles.detailRow} importantForAccessibility="no">
-              <Text style={styles.detailLabel}>Dukungan Perangkat</Text>
+            <View
+              style={[styles.detailRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                Dukungan Perangkat
+              </Text>
               <Text
                 style={[
                   styles.detailValue,
-                  !supportInfo.supported && styles.detailValueMuted,
+                  { color: colors.textPrimary },
+                  !supportInfo.supported && { color: colors.textMuted },
                 ]}
               >
                 {supportInfo.supported ? 'Didukung' : 'Tidak didukung'}
@@ -345,14 +412,21 @@ export default function NotifikasiScreen() {
             </View>
 
             {/* Baris 2: Status izin */}
-            <View style={styles.detailRow} importantForAccessibility="no">
-              <Text style={styles.detailLabel}>Status Izin</Text>
+            <View
+              style={[styles.detailRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                Status Izin
+              </Text>
               <Text
                 style={[
                   styles.detailValue,
-                  permissionStatus === 'granted' && styles.detailValueSuccess,
-                  (permissionStatus === 'denied' || permissionStatus === 'blocked') &&
-                    styles.detailValueDanger,
+                  { color: colors.textPrimary },
+                  permissionStatus === 'granted' && { color: colors.accentText },
+                  (permissionStatus === 'denied' || permissionStatus === 'blocked') && {
+                    color: colors.danger,
+                  },
                 ]}
               >
                 {getPermissionLabel(permissionStatus)}
@@ -364,11 +438,14 @@ export default function NotifikasiScreen() {
               style={[styles.detailRow, styles.detailRowLast]}
               importantForAccessibility="no"
             >
-              <Text style={styles.detailLabel}>Status Pendaftaran</Text>
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                Status Pendaftaran
+              </Text>
               <Text
                 style={[
                   styles.detailValue,
-                  isRegistered && styles.detailValueSuccess,
+                  { color: colors.textPrimary },
+                  isRegistered && { color: colors.accentText },
                 ]}
               >
                 {isRegistered ? 'Terdaftar' : 'Belum terdaftar'}
@@ -378,7 +455,10 @@ export default function NotifikasiScreen() {
 
           {/* ── Kartu "Notifikasi Terakhir" ─────────────────────────────── */}
           <View
-            style={styles.statusCard}
+            style={[
+              styles.statusCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             accessibilityRole="summary"
             accessibilityLabel={
               lastNotification
@@ -386,20 +466,25 @@ export default function NotifikasiScreen() {
                 : 'Notifikasi Terakhir: Belum ada notifikasi'
             }
           >
-            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+            <View
+              style={[styles.cardHeaderRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
               <View style={styles.cardTitleGroup}>
                 <Ionicons
                   name="mail-unread-outline"
                   size={20}
-                  color="#1D4ED8"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.cardTitle}>Notifikasi Terakhir</Text>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Notifikasi Terakhir
+                </Text>
               </View>
               {lastNotification && (
-                <View style={[styles.statusBadge, styles.statusBadgeReady]}>
+                <View style={[styles.statusBadge, { backgroundColor: colors.accentSoft }]}>
                   <Text
-                    style={[styles.statusBadgeText, styles.statusBadgeTextReady]}
+                    style={[styles.statusBadgeText, { color: colors.accentText }]}
                   >
                     Diterima
                   </Text>
@@ -412,20 +497,20 @@ export default function NotifikasiScreen() {
                 style={styles.lastNotificationContent}
                 importantForAccessibility="no"
               >
-                <Text style={styles.lastNotificationTitle}>
+                <Text style={[styles.lastNotificationTitle, { color: colors.textPrimary }]}>
                   {lastNotification.title}
                 </Text>
-                <Text style={styles.lastNotificationBody}>
+                <Text style={[styles.lastNotificationBody, { color: colors.textSecondary }]}>
                   {lastNotification.body}
                 </Text>
                 <View style={styles.lastNotificationTimeRow}>
                   <Ionicons
                     name="time-outline"
                     size={15}
-                    color="#1D4ED8"
+                    color={colors.accentText}
                     importantForAccessibility="no"
                   />
-                  <Text style={styles.lastNotificationTime}>
+                  <Text style={[styles.lastNotificationTime, { color: colors.accentText }]}>
                     {lastNotification.receivedAt}
                   </Text>
                 </View>
@@ -438,10 +523,10 @@ export default function NotifikasiScreen() {
                 <Ionicons
                   name="notifications-off-outline"
                   size={20}
-                  color="#64748B"
+                  color={colors.textMuted}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.emptyNotificationText}>
+                <Text style={[styles.emptyNotificationText, { color: colors.textMuted }]}>
                   Belum ada notifikasi
                 </Text>
               </View>
@@ -451,12 +536,18 @@ export default function NotifikasiScreen() {
           {/* ── State Loading ───────────────────────────────────────────── */}
           {loading && (
             <View
-              style={styles.feedbackCard}
+              style={[
+                styles.feedbackCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
               accessibilityRole="progressbar"
               accessibilityLabel="Sedang mendaftarkan perangkat untuk notifikasi"
             >
-              <ActivityIndicator size="large" color="#1D4ED8" />
-              <Text style={styles.loadingText} importantForAccessibility="no">
+              <ActivityIndicator size="large" color={colors.accentText} />
+              <Text
+                style={[styles.loadingText, { color: colors.textSecondary }]}
+                importantForAccessibility="no"
+              >
                 Memproses izin dan mendaftarkan token perangkat...
               </Text>
             </View>
@@ -465,20 +556,32 @@ export default function NotifikasiScreen() {
           {/* ── State Error (atau Izin Diblokir) ────────────────────────── */}
           {!loading && errorMessage && (
             <View
-              style={styles.errorCard}
+              style={[
+                styles.errorCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.dangerBorder,
+                },
+              ]}
               accessibilityRole="alert"
               accessibilityLabel={`Terjadi kendala. ${errorMessage}`}
             >
               <Ionicons
                 name={isBlocked ? 'lock-closed-outline' : 'alert-circle-outline'}
                 size={36}
-                color="#DC2626"
+                color={colors.danger}
                 importantForAccessibility="no"
               />
-              <Text style={styles.errorTitle} importantForAccessibility="no">
+              <Text
+                style={[styles.errorTitle, { color: colors.danger }]}
+                importantForAccessibility="no"
+              >
                 {isBlocked ? 'Izin Notifikasi Diblokir' : 'Pendaftaran Gagal'}
               </Text>
-              <Text style={styles.errorMessage} importantForAccessibility="no">
+              <Text
+                style={[styles.errorMessage, { color: colors.textSecondary }]}
+                importantForAccessibility="no"
+              >
                 {errorMessage}
               </Text>
 
@@ -486,6 +589,7 @@ export default function NotifikasiScreen() {
                 <Pressable
                   style={({ pressed }) => [
                     styles.secondaryButton,
+                    { backgroundColor: colors.accent },
                     pressed && styles.buttonPressed,
                   ]}
                   onPress={handleOpenSettings}
@@ -507,6 +611,7 @@ export default function NotifikasiScreen() {
                 <Pressable
                   style={({ pressed }) => [
                     styles.secondaryButton,
+                    { backgroundColor: colors.accent },
                     pressed && styles.buttonPressed,
                   ]}
                   onPress={handleRegisterDevice}
@@ -531,18 +636,33 @@ export default function NotifikasiScreen() {
           {/* ── Kartu Token (Data) — Text dengan prop selectable ────────── */}
           {!loading && token && (
             <View
-              style={styles.tokenCard}
+              style={[
+                styles.tokenCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.accentBorder,
+                },
+              ]}
               accessibilityRole="summary"
               accessibilityLabel="Expo Push Token perangkat tersedia. Tekan lama pada token untuk menyalin."
             >
               <View style={styles.tokenHeader} importantForAccessibility="no">
-                <Text style={styles.tokenTitle}>Expo Push Token</Text>
-                <Text style={styles.tokenHint}>Tekan lama untuk menyalin</Text>
+                <Text style={[styles.tokenTitle, { color: colors.textPrimary }]}>
+                  Expo Push Token
+                </Text>
+                <Text style={[styles.tokenHint, { color: colors.accentText }]}>
+                  Tekan lama untuk menyalin
+                </Text>
               </View>
-              <View style={styles.tokenBox}>
+              <View
+                style={[
+                  styles.tokenBox,
+                  { backgroundColor: colors.background, borderColor: colors.border },
+                ]}
+              >
                 <Text
                   selectable
-                  style={styles.tokenText}
+                  style={[styles.tokenText, { color: colors.textPrimary }]}
                   accessibilityRole="text"
                   accessibilityLabel="Expo Push Token perangkat"
                 >
@@ -556,6 +676,7 @@ export default function NotifikasiScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.primaryButton,
+              { backgroundColor: colors.accent, shadowColor: colors.accent },
               pressed && styles.buttonPressed,
               (loading || isUnsupported) && styles.buttonDisabled,
             ]}

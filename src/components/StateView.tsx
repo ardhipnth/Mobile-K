@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useAppTheme } from '@/utils/appTheme';
 
 export type StateViewStatus = 'loading' | 'error' | 'empty';
 
@@ -36,6 +37,8 @@ export function StateView({
   onRetry,
   retryLabel = 'Coba Lagi',
 }: StateViewProps) {
+  const { colors } = useAppTheme();
+
   if (status === 'loading') {
     return (
       <View
@@ -43,8 +46,11 @@ export function StateView({
         accessibilityRole="progressbar"
         accessibilityLabel="Memuat data... Mohon tunggu sebentar."
       >
-        <ActivityIndicator size="large" color="#0F766E" />
-        <Text style={styles.loadingText} importantForAccessibility="no">
+        <ActivityIndicator size="large" color={colors.accentText} />
+        <Text
+          style={[styles.loadingText, { color: colors.textSecondary }]}
+          importantForAccessibility="no"
+        >
           Memuat data... Mohon tunggu sebentar.
         </Text>
       </View>
@@ -65,19 +71,26 @@ export function StateView({
         <Ionicons
           name="alert-circle-outline"
           size={48}
-          color="#DC2626"
+          color={colors.danger}
           importantForAccessibility="no"
         />
-        <Text style={styles.errorTitle} importantForAccessibility="no">
+        <Text
+          style={[styles.errorTitle, { color: colors.danger }]}
+          importantForAccessibility="no"
+        >
           {errorHeading}
         </Text>
-        <Text style={styles.errorMessage} importantForAccessibility="no">
+        <Text
+          style={[styles.errorMessage, { color: colors.textSecondary }]}
+          importantForAccessibility="no"
+        >
           {errorMessage}
         </Text>
         {onRetry && (
           <Pressable
             style={({ pressed }) => [
               styles.retryButton,
+              { backgroundColor: colors.accent, shadowColor: colors.accent },
               pressed && styles.retryButtonPressed,
             ]}
             onPress={onRetry}
@@ -115,13 +128,19 @@ export function StateView({
         <Ionicons
           name="file-tray-outline"
           size={48}
-          color="#94A3B8"
+          color={colors.textMuted}
           importantForAccessibility="no"
         />
-        <Text style={styles.emptyTitle} importantForAccessibility="no">
+        <Text
+          style={[styles.emptyTitle, { color: colors.textPrimary }]}
+          importantForAccessibility="no"
+        >
           {emptyTitle}
         </Text>
-        <Text style={styles.emptySubtitle} importantForAccessibility="no">
+        <Text
+          style={[styles.emptySubtitle, { color: colors.textSecondary }]}
+          importantForAccessibility="no"
+        >
           {emptyMessage}
         </Text>
       </View>

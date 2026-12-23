@@ -34,13 +34,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/StateView';
-import { ApiError } from '@/utils/apiError';
 import {
   fetchWishlist,
-  updateWishlistBought,
   removeFromWishlist,
+  updateWishlistBought,
 } from '@/services/wishlistService';
 import { WishlistItem } from '@/types/wishlist';
+import { ApiError } from '@/utils/apiError';
+import { useAppTheme } from '@/utils/appTheme';
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 function formatRupiah(value: number): string {
@@ -67,26 +68,45 @@ function WishlistCard({
   onToggleBought,
   onDelete,
 }: WishlistCardProps) {
+  const { colors, isDark } = useAppTheme();
   const p = item.product;
   const isDeleting = isDeletingId === item.id;
 
   return (
     <View
-      style={[styles.card, item.isBought && styles.cardBought]}
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        item.isBought && {
+          backgroundColor: colors.accentSoft,
+          borderColor: colors.accentBorder,
+        },
+      ]}
       accessibilityRole="none"
     >
       {/* Gambar produk */}
       {p?.imageUrl ? (
         <Image
           source={{ uri: p.imageUrl }}
-          style={styles.cardImage}
+          style={[styles.cardImage, { backgroundColor: colors.surfaceMuted }]}
           resizeMode="cover"
           accessibilityElementsHidden
           importantForAccessibility="no"
         />
       ) : (
-        <View style={[styles.cardImage, styles.cardImagePlaceholder]}>
-          <Ionicons name="image-outline" size={28} color="#CBD5E1" importantForAccessibility="no" />
+        <View
+          style={[
+            styles.cardImage,
+            styles.cardImagePlaceholder,
+            { backgroundColor: colors.surfaceMuted },
+          ]}
+        >
+          <Ionicons
+            name="image-outline"
+            size={28}
+            color={colors.textMuted}
+            importantForAccessibility="no"
+          />
         </View>
       )}
 
@@ -94,7 +114,11 @@ function WishlistCard({
       <View style={styles.cardContent}>
         {/* Judul — dicoret bila is_bought */}
         <Text
-          style={[styles.cardTitle, item.isBought && styles.cardTitleBought]}
+          style={[
+            styles.cardTitle,
+            { color: colors.textPrimary },
+            item.isBought && [styles.cardTitleBought, { color: colors.textMuted }],
+          ]}
           numberOfLines={2}
           accessibilityRole="text"
           accessibilityLabel={p?.title ?? 'Barang tidak tersedia'}
@@ -104,22 +128,40 @@ function WishlistCard({
 
         {/* Harga */}
         {p?.price !== undefined && (
-          <Text style={styles.cardPrice} importantForAccessibility="no">
+          <Text
+            style={[styles.cardPrice, { color: isDark ? '#5EEAD4' : '#0D9488' }]}
+            importantForAccessibility="no"
+          >
             {formatRupiah(p.price)}
           </Text>
         )}
 
         {/* Penjual */}
         {p?.sellerName && (
-          <Text style={styles.cardSeller} importantForAccessibility="no" numberOfLines={1}>
+          <Text
+            style={[styles.cardSeller, { color: colors.textSecondary }]}
+            importantForAccessibility="no"
+            numberOfLines={1}
+          >
             {p.sellerName}
           </Text>
         )}
 
         {/* Badge sudah dibeli */}
         {item.isBought && (
-          <View style={styles.boughtBadge}>
-            <Text style={styles.boughtBadgeText} importantForAccessibility="no">
+          <View
+            style={[
+              styles.boughtBadge,
+              { backgroundColor: isDark ? colors.surfaceMuted : '#CCFBF1' },
+            ]}
+          >
+            <Text
+              style={[
+                styles.boughtBadgeText,
+                { color: isDark ? '#5EEAD4' : '#0F766E' },
+              ]}
+              importantForAccessibility="no"
+            >
               Sudah dibeli ✓
             </Text>
           </View>
@@ -131,7 +173,14 @@ function WishlistCard({
           <Pressable
             style={({ pressed }) => [
               styles.toggleButton,
-              item.isBought && styles.toggleButtonActive,
+              {
+                borderColor: colors.accent,
+                backgroundColor: colors.surface,
+              },
+              item.isBought && {
+                backgroundColor: colors.accent,
+                borderColor: colors.accent,
+              },
               pressed && styles.buttonPressed,
               isTogglingBought && styles.buttonDisabled,
             ]}
@@ -149,12 +198,13 @@ function WishlistCard({
             <Ionicons
               name={item.isBought ? 'checkmark-circle' : 'ellipse-outline'}
               size={16}
-              color={item.isBought ? '#FFFFFF' : '#0F766E'}
+              color={item.isBought ? '#FFFFFF' : colors.accentText}
               importantForAccessibility="no"
             />
             <Text
               style={[
                 styles.toggleButtonText,
+                { color: colors.accentText },
                 item.isBought && styles.toggleButtonTextActive,
               ]}
               importantForAccessibility="no"
@@ -167,6 +217,7 @@ function WishlistCard({
           <Pressable
             style={({ pressed }) => [
               styles.deleteButton,
+              { backgroundColor: colors.dangerBg },
               pressed && styles.buttonPressed,
               isDeleting && styles.buttonDisabled,
             ]}
@@ -192,6 +243,7 @@ function WishlistCard({
 
 // ─── Halaman utama ────────────────────────────────────────────────────────────
 export default function WishlistScreen() {
+  const { colors } = useAppTheme();
   const router = useRouter();
 
   const [items, setItems] = useState<WishlistItem[]>([]);
@@ -232,7 +284,8 @@ export default function WishlistScreen() {
     setLoading(true);
     loadItems(controller.signal);
     return () => {
-      controller.abort();
+      // Pakai abortRef agar request hasil handleReload juga ikut dibatalkan.
+      abortRef.current?.abort();
     };
   }, []); // dependency [] — hanya saat mount
 
@@ -344,27 +397,38 @@ export default function WishlistScreen() {
   const showError = !loading && !!error;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
 
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <Pressable
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.headerBtnPressed]}
+          style={({ pressed }) => [
+            styles.headerBtn,
+            pressed && { backgroundColor: colors.surfaceMuted },
+          ]}
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Kembali ke halaman sebelumnya"
           accessibilityHint="Ketuk untuk kembali"
         >
-          <Ionicons name="arrow-back" size={22} color="#0F172A" importantForAccessibility="no" />
+          <Ionicons name="arrow-back" size={22} color={colors.textPrimary} importantForAccessibility="no" />
         </Pressable>
 
-        <Text style={styles.headerTitle} accessibilityRole="header">
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]} accessibilityRole="header">
           Wishlist Saya
         </Text>
 
         <Pressable
-          style={({ pressed }) => [styles.headerBtn, pressed && styles.headerBtnPressed]}
+          style={({ pressed }) => [
+            styles.headerBtn,
+            pressed && { backgroundColor: colors.surfaceMuted },
+          ]}
           onPress={handleReload}
           disabled={loading}
           accessibilityRole="button"
@@ -372,7 +436,7 @@ export default function WishlistScreen() {
           accessibilityHint="Ketuk untuk mengambil ulang data dari server"
           accessibilityState={{ busy: loading }}
         >
-          <Ionicons name="refresh" size={22} color="#0F766E" importantForAccessibility="no" />
+          <Ionicons name="refresh" size={22} color={colors.accentText} importantForAccessibility="no" />
         </Pressable>
       </View>
 

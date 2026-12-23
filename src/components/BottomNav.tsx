@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useAppTheme } from '@/utils/appTheme';
 
 export type TabKey = 'beranda' | 'kategori' | 'jual' | 'chat' | 'profil';
 
@@ -13,9 +14,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab = 'beranda',
   onTabPress,
 }) => {
+  const { colors } = useAppTheme();
+
   return (
     <View
-      style={styles.navBar}
+      style={[
+        styles.navBar,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+        },
+      ]}
       accessibilityRole="tablist"
       accessibilityLabel="Navigasi Bawah KampusMarket"
     >
@@ -31,12 +40,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <Ionicons
           name={activeTab === 'beranda' ? 'home' : 'home-outline'}
           size={22}
-          color={activeTab === 'beranda' ? '#0F766E' : '#64748B'}
+          color={activeTab === 'beranda' ? colors.accentText : colors.textMuted}
         />
         <Text
           style={[
             styles.tabLabel,
-            activeTab === 'beranda' && styles.tabLabelActive,
+            { color: colors.textMuted },
+            activeTab === 'beranda' && [styles.tabLabelActive, { color: colors.accentText }],
           ]}
         >
           Beranda
@@ -55,12 +65,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <Ionicons
           name={activeTab === 'kategori' ? 'grid' : 'grid-outline'}
           size={22}
-          color={activeTab === 'kategori' ? '#0F766E' : '#64748B'}
+          color={activeTab === 'kategori' ? colors.accentText : colors.textMuted}
         />
         <Text
           style={[
             styles.tabLabel,
-            activeTab === 'kategori' && styles.tabLabelActive,
+            { color: colors.textMuted },
+            activeTab === 'kategori' && [styles.tabLabelActive, { color: colors.accentText }],
           ]}
         >
           Kategori
@@ -75,10 +86,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         accessibilityLabel="Tombol Jual Barang"
         accessibilityHint="Buka formulir pasang iklan barang bekas Anda"
       >
-        <View style={styles.sellButtonBadge}>
+        <View
+          style={[
+            styles.sellButtonBadge,
+            { backgroundColor: colors.accent, shadowColor: colors.accent },
+          ]}
+        >
           <Ionicons name="add" size={26} color="#FFFFFF" />
         </View>
-        <Text style={styles.sellLabel}>Jual</Text>
+        <Text style={[styles.sellLabel, { color: colors.accentText }]}>Jual</Text>
       </Pressable>
 
       {/* 4. Chat */}
@@ -94,7 +110,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <Ionicons
             name={activeTab === 'chat' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
             size={22}
-            color={activeTab === 'chat' ? '#0F766E' : '#64748B'}
+            color={activeTab === 'chat' ? colors.accentText : colors.textMuted}
             importantForAccessibility="no"
           />
           <View style={styles.unreadDot} importantForAccessibility="no" />
@@ -102,7 +118,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <Text
           style={[
             styles.tabLabel,
-            activeTab === 'chat' && styles.tabLabelActive,
+            { color: colors.textMuted },
+            activeTab === 'chat' && [styles.tabLabelActive, { color: colors.accentText }],
           ]}
           importantForAccessibility="no"
         >
@@ -122,12 +139,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <Ionicons
           name={activeTab === 'profil' ? 'person' : 'person-outline'}
           size={22}
-          color={activeTab === 'profil' ? '#0F766E' : '#64748B'}
+          color={activeTab === 'profil' ? colors.accentText : colors.textMuted}
         />
         <Text
           style={[
             styles.tabLabel,
-            activeTab === 'profil' && styles.tabLabelActive,
+            { color: colors.textMuted },
+            activeTab === 'profil' && [styles.tabLabelActive, { color: colors.accentText }],
           ]}
         >
           Profil

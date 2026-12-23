@@ -14,7 +14,8 @@
  */
 
 import * as Location from 'expo-location';
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CAMPUS_CENTER } from '@/constants/campus';
 import { distanceInMeters, isInsideCampus } from '@/services/geoService';
@@ -62,7 +63,20 @@ export function useCampusGeofence(
     onExitRef.current = options.onExit;
   });
 
+  // Hanya memantau GPS saat layar ini fokus. Tanpa ini, layar yang tertutup layar lain
+  // (misalnya Lokasi saat Peta dibuka) tetap memantau GPS di belakang.
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+
   useEffect(() => {
+    // Layar tidak fokus: jangan memantau GPS.
+    if (!focused) return;
+
     // Referensi subscription agar bisa di-remove di cleanup
     let subscription: Location.LocationSubscription | null = null;
     let cancelled = false;
@@ -118,6 +132,11 @@ export function useCampusGeofence(
             }
           }
         );
+
+        // Bila layar sudah ditutup saat izin atau GPS masih diproses, lepas langsung.
+        if (cancelled) {
+          subscription.remove();
+        }
       } catch (err: unknown) {
         if (cancelled) return;
         const msg =
@@ -133,7 +152,7 @@ export function useCampusGeofence(
       cancelled = true;
       subscription?.remove();
     };
-  }, []); // hanya dipasang sekali saat mount
+  }, [focused]); // dipasang saat layar fokus, dilepas saat tidak fokus
 
   return state;
 }

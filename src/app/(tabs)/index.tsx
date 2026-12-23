@@ -11,6 +11,7 @@ import {
 } from '@/services/wishlistService';
 import { Product } from '@/types/product';
 import { ApiError } from '@/utils/apiError';
+import { useAppTheme } from '@/utils/appTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -109,10 +110,12 @@ const FACULTY_CATEGORIES: FacultyCategory[] = [
 ];
 
 
-
+// Dibuat sekali di level modul supaya identitas fungsinya tidak berubah antar render.
+const keyById = (item: { id: string }) => item.id;
 export default function HomeScreen() {
   const { logout } = useAuth();
   const { displayName } = useUserProfile();
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
   const [selectedFaculty, setSelectedFaculty] = useState<string | null>(null);
   const [currentTab, setCurrentTab] = useState<TabKey>('beranda');
@@ -124,6 +127,12 @@ export default function HomeScreen() {
 
   // ── State wishlist (Set product_id untuk status ikon hati) ──────────────────
   const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(new Set());
+  // Salinan terbaru wishlistedIds, supaya handler tidak berganti identitas tiap wishlist berubah.
+  const wishlistedIdsRef = useRef(wishlistedIds);
+  useEffect(() => {
+    wishlistedIdsRef.current = wishlistedIds;
+  }, [wishlistedIds]);
+
   const pendingWishlistRef = useRef<Set<string>>(new Set());
 
   // Dimensi jendela untuk tata letak responsif tanpa hardcode lebar piksel
@@ -220,7 +229,7 @@ export default function HomeScreen() {
       if (pendingWishlistRef.current.has(productId)) return;
       pendingWishlistRef.current.add(productId);
 
-      const wasWishlisted = wishlistedIds.has(productId);
+      const wasWishlisted = wishlistedIdsRef.current.has(productId);
 
       // Optimistic update: ikon langsung berubah saat ditekan
       setWishlistedIds((prev) => {
@@ -268,7 +277,7 @@ export default function HomeScreen() {
         pendingWishlistRef.current.delete(productId);
       }
     },
-    [wishlistedIds]
+    []
   );
 
   // ── Handler interaksi ──────────────────────────────────────────────────────
@@ -298,27 +307,28 @@ export default function HomeScreen() {
     );
   };
 
-  const handleCategoryPress = (category: FacultyCategory) => {
+  const handleCategoryPress = useCallback((category: FacultyCategory) => {
     setSelectedFaculty((prev) => (prev === category.id ? null : category.id));
-  };
+  }, []);
 
-  const handleProductPress = (product: ProductItem) => {
+  const handleProductPress = useCallback((product: ProductItem) => {
     Alert.alert(
       product.title,
       `Harga: Rp ${product.price.toLocaleString('id-ID')}\nLokasi: ${product.location}\nPenjual: ${product.sellerName}`
     );
-  };
+  }, []);
 
   // Filter produk berdasarkan fakultas jika dipilih (sumber: data dari API)
-  const filteredProducts = selectedFaculty
-    ? products.filter(
+  const filteredProducts = useMemo(() => {
+    if (!selectedFaculty) return products;
+    return products.filter(
       (p) =>
         p.faculty.toLowerCase().includes(selectedFaculty) ||
         (selectedFaculty === 'fasilkom' && p.faculty.toLowerCase().includes('fasilkom')) ||
         (selectedFaculty === 'ft' && p.faculty.toLowerCase().includes('teknik')) ||
-        (selectedFaculty === 'fmipa' && p.faculty.toLowerCase().includes('mipa'))
-    )
-    : products;
+        (selectedFaculty === 'fmipa' && p.faculty.toLowerCase().includes('mipa')),
+    );
+  }, [products, selectedFaculty]);
 
   // Placeholder transparan agar kartu barang pada baris terakhir tidak melar (flex: 1)
   // dan lebarnya tetap konsisten dengan kolom di atasnya
@@ -346,12 +356,12 @@ export default function HomeScreen() {
       {/* 1. Header: Nama App + Ikon Cari */}
       <View style={styles.appHeader}>
         <View style={styles.brandContainer}>
-          <View style={styles.brandIconWrapper}>
-            <Ionicons name="school" size={22} color="#0F766E" />
+          <View style={[styles.brandIconWrapper, { backgroundColor: colors.accentSoft }]}>
+            <Ionicons name="school" size={22} color={colors.accentText} />
           </View>
           <View>
-            <Text style={styles.appName}>KampusMarket</Text>
-            <Text style={styles.appTagline}>Pasar Mahasiswa Satu Kampus</Text>
+            <Text style={[styles.appName, { color: colors.accentText }]}>KampusMarket</Text>
+            <Text style={[styles.appTagline, { color: colors.textSecondary }]}>Pasar Mahasiswa Satu Kampus</Text>
           </View>
         </View>
 
@@ -360,6 +370,7 @@ export default function HomeScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.iconButton,
+              { backgroundColor: colors.surface, borderColor: colors.border },
               pressed && styles.buttonPressed,
             ]}
             onPress={handleSearchPress}
@@ -367,12 +378,13 @@ export default function HomeScreen() {
             accessibilityLabel="Cari barang bekas"
             accessibilityHint="Membuka halaman pencarian barang berdasarkan nama atau kategori"
           >
-            <Ionicons name="search" size={22} color="#0F172A" />
+            <Ionicons name="search" size={22} color={colors.textPrimary} />
           </Pressable>
 
           <Pressable
             style={({ pressed }) => [
               styles.iconButton,
+              { backgroundColor: colors.surface, borderColor: colors.border },
               pressed && styles.buttonPressed,
             ]}
             onPress={handleLogout}
@@ -380,33 +392,39 @@ export default function HomeScreen() {
             accessibilityLabel="Keluar dari akun"
             accessibilityHint="Ketuk untuk keluar dari sesi KampusMarket dan kembali ke halaman login"
           >
-            <Ionicons name="log-out-outline" size={22} color="#DC2626" />
+            <Ionicons name="log-out-outline" size={22} color={colors.danger} />
           </Pressable>
         </View>
       </View>
 
       {/* 2. Judul Sambutan & 3. Teks Informasi Singkat */}
       <View style={styles.welcomeSection}>
-        <Text style={styles.welcomeTitle}>
+        <Text style={[styles.welcomeTitle, { color: colors.textPrimary }]}>
           Halo, {displayName}! 👋
         </Text>
-        <Text style={styles.infoText}>
+        <Text style={[styles.infoText, { color: colors.textSecondary }]}>
           Temukan dan jual barang bekas kebutuhan kuliah secara aman antar teman satu almamater.
         </Text>
 
         {/* NIM Verified Badge Info */}
         <View
-          style={styles.nimNoticeBadge}
+          style={[
+            styles.nimNoticeBadge,
+            { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
+          ]}
           accessibilityRole="text"
           accessibilityLabel="Khusus Mahasiswa Aktif Terverifikasi NIM Kampus"
         >
           <Ionicons
             name="shield-checkmark"
             size={16}
-            color="#0F766E"
+            color={colors.accentText}
             importantForAccessibility="no"
           />
-          <Text style={styles.nimNoticeText} importantForAccessibility="no">
+          <Text
+            style={[styles.nimNoticeText, { color: colors.accentText }]}
+            importantForAccessibility="no"
+          >
             Khusus Mahasiswa Aktif Terverifikasi NIM Kampus
           </Text>
         </View>
@@ -438,6 +456,7 @@ export default function HomeScreen() {
       <Pressable
         style={({ pressed }) => [
           styles.ctaButton,
+          { backgroundColor: colors.accent, shadowColor: colors.accent },
           width >= 900 && styles.ctaButtonWide,
           pressed && styles.buttonPressed,
         ]}
@@ -454,8 +473,8 @@ export default function HomeScreen() {
       <View style={styles.sectionContainer}>
         <View style={styles.sectionHeaderRow}>
           <View>
-            <Text style={styles.sectionTitle}>Kategori per Fakultas</Text>
-            <Text style={styles.sectionSubtitle}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Kategori per Fakultas</Text>
+            <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
               Cari perlengkapan spesifik sesuai jurusannmu
             </Text>
           </View>
@@ -468,7 +487,12 @@ export default function HomeScreen() {
               accessibilityLabel="Reset filter fakultas, lihat semua barang"
               accessibilityHint="Menghapus filter fakultas dan menampilkan semua barang dari seluruh fakultas"
             >
-              <Text style={styles.resetFilterText} importantForAccessibility="no">Lihat Semua</Text>
+              <Text
+                style={[styles.resetFilterText, { color: colors.accentText }]}
+                importantForAccessibility="no"
+              >
+                Lihat Semua
+              </Text>
             </Pressable>
           )}
         </View>
@@ -477,7 +501,7 @@ export default function HomeScreen() {
         <FlatList
           horizontal
           data={FACULTY_CATEGORIES}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyById}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoryListContent}
           renderItem={({ item }) => {
@@ -486,7 +510,11 @@ export default function HomeScreen() {
               <Pressable
                 style={({ pressed }) => [
                   styles.categoryCard,
-                  isSelected && styles.categoryCardSelected,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  isSelected && [
+                    styles.categoryCardSelected,
+                    { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+                  ],
                   pressed && styles.cardPressed,
                 ]}
                 onPress={() => handleCategoryPress(item)}
@@ -502,8 +530,8 @@ export default function HomeScreen() {
                 <View
                   style={[
                     styles.categoryIconCircle,
-                    { backgroundColor: item.badgeBg },
-                    isSelected && { backgroundColor: '#0F766E' },
+                    { backgroundColor: isDark ? colors.surfaceMuted : item.badgeBg },
+                    isSelected && { backgroundColor: colors.accent },
                   ]}
                   importantForAccessibility="no"
                 >
@@ -517,7 +545,8 @@ export default function HomeScreen() {
                 <Text
                   style={[
                     styles.categoryShortName,
-                    isSelected && styles.categoryTextSelected,
+                    { color: colors.textPrimary },
+                    isSelected && { color: colors.accentText },
                   ]}
                   numberOfLines={1}
                   importantForAccessibility="no"
@@ -527,14 +556,20 @@ export default function HomeScreen() {
                 <Text
                   style={[
                     styles.categoryFullName,
-                    isSelected && styles.categoryTextSelected,
+                    { color: colors.textMuted },
+                    isSelected && { color: colors.accentText },
                   ]}
                   numberOfLines={1}
                   importantForAccessibility="no"
                 >
                   {item.name}
                 </Text>
-                <Text style={styles.categoryCount} importantForAccessibility="no">{item.itemCount} item</Text>
+                <Text
+                  style={[styles.categoryCount, { color: colors.textMuted }]}
+                  importantForAccessibility="no"
+                >
+                  {item.itemCount} item
+                </Text>
               </Pressable>
             );
           }}
@@ -545,13 +580,13 @@ export default function HomeScreen() {
       <View style={styles.sectionContainer}>
         <View style={styles.sectionHeaderRow}>
           <View>
-            <Text style={styles.sectionTitle}>Barang Terbaru di Kampus</Text>
-            <Text style={styles.sectionSubtitle}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Barang Terbaru di Kampus</Text>
+            <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
               Unggahan paling anyar dari mahasiswa sekitarmu
             </Text>
           </View>
-          <View style={styles.itemCountBadge}>
-            <Text style={styles.itemCountText}>
+          <View style={[styles.itemCountBadge, { backgroundColor: colors.surfaceMuted }]}>
+            <Text style={[styles.itemCountText, { color: colors.textSecondary }]}>
               {filteredProducts.length} Barang
             </Text>
           </View>
@@ -561,11 +596,11 @@ export default function HomeScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
 
       {/* Screen Wrapper */}
-      <View style={styles.screenContainer}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
         {/* Tampilkan loading, error, empty, atau success di atas FlatList agar header tetap muncul */}
         {status === 'loading' ? (
           // Saat loading: tampilkan header + spinner StateView
@@ -573,7 +608,7 @@ export default function HomeScreen() {
             key="loading"
             data={[]}
             keyExtractor={() => 'loading'}
-            ListHeaderComponent={renderListHeader}
+            ListHeaderComponent={renderListHeader()}
             ListEmptyComponent={<StateView status="loading" />}
             contentContainerStyle={styles.listContentContainer}
             showsVerticalScrollIndicator={false}
@@ -585,7 +620,7 @@ export default function HomeScreen() {
             key="error"
             data={[]}
             keyExtractor={() => 'error'}
-            ListHeaderComponent={renderListHeader}
+            ListHeaderComponent={renderListHeader()}
             ListEmptyComponent={
               <StateView
                 status="error"
@@ -603,7 +638,7 @@ export default function HomeScreen() {
             key="empty"
             data={[]}
             keyExtractor={() => 'empty'}
-            ListHeaderComponent={renderListHeader}
+            ListHeaderComponent={renderListHeader()}
             ListEmptyComponent={<StateView status="empty" />}
             contentContainerStyle={styles.listContentContainer}
             showsVerticalScrollIndicator={false}
@@ -614,13 +649,13 @@ export default function HomeScreen() {
           <FlatList
             key={`products-grid-${numColumns}`}
             data={paddedProducts}
-            keyExtractor={(item) => item.id}
+            keyExtractor={keyById}
             numColumns={numColumns}
             columnWrapperStyle={[
               styles.productRow,
               { paddingHorizontal: horizontalPadding },
             ]}
-            ListHeaderComponent={renderListHeader}
+            ListHeaderComponent={renderListHeader()}
             contentContainerStyle={styles.listContentContainer}
             showsVerticalScrollIndicator={false}
             renderItem={({ item }) => {

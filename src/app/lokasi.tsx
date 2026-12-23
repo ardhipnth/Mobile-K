@@ -50,8 +50,10 @@ import {
   requestLocationPermission,
 } from '@/services/locationService';
 import { useCampusGeofence } from '@/hooks/useCampusGeofence';
+import { useAppTheme } from '@/utils/appTheme';
 
 export default function LokasiScreen() {
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
 
   // ── State utama: loading, error, koordinat ─────────────────────────────────
@@ -189,12 +191,17 @@ export default function LokasiScreen() {
       : '—';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
 
-      <View style={styles.screenContainer}>
+      <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
         {/* ── Header ─────────────────────────────────────────────────────── */}
-        <View style={styles.header}>
+        <View
+          style={[
+            styles.header,
+            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+          ]}
+        >
           <Pressable
             style={({ pressed }) => [
               styles.backButton,
@@ -208,15 +215,21 @@ export default function LokasiScreen() {
             <Ionicons
               name="arrow-back"
               size={20}
-              color="#1D4ED8"
+              color={colors.accentText}
               importantForAccessibility="no"
             />
-            <Text style={styles.backButtonText} importantForAccessibility="no">
+            <Text
+              style={[styles.backButtonText, { color: colors.accentText }]}
+              importantForAccessibility="no"
+            >
               Kembali
             </Text>
           </Pressable>
 
-          <Text style={styles.headerTitle} accessibilityRole="header">
+          <Text
+            style={[styles.headerTitle, { color: colors.textPrimary }]}
+            accessibilityRole="header"
+          >
             Lokasi Saya
           </Text>
 
@@ -257,19 +270,37 @@ export default function LokasiScreen() {
         >
           {/* ── Info banner ──────────────────────────────────────────────── */}
           <View
-            style={styles.infoBanner}
+            style={[
+              styles.infoBanner,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accentBorder,
+              },
+            ]}
             accessibilityRole="text"
             accessibilityLabel="Lokasi dipakai untuk menampilkan posisimu dan area kampus."
           >
-            <View style={styles.infoIconCircle} importantForAccessibility="no">
+            <View
+              style={[
+                styles.infoIconCircle,
+                { backgroundColor: isDark ? colors.surface : '#DBEAFE' },
+              ]}
+              importantForAccessibility="no"
+            >
               <Ionicons
                 name="navigate-circle-outline"
                 size={22}
-                color="#1D4ED8"
+                color={colors.accentText}
                 importantForAccessibility="no"
               />
             </View>
-            <Text style={styles.infoBannerText} importantForAccessibility="no">
+            <Text
+              style={[
+                styles.infoBannerText,
+                { color: isDark ? colors.textPrimary : '#1E3A8A' },
+              ]}
+              importantForAccessibility="no"
+            >
               Lokasi dipakai untuk menampilkan posisimu dan area kampus agar
               transaksi COD lebih mudah.
             </Text>
@@ -280,34 +311,51 @@ export default function LokasiScreen() {
             style={[
               styles.geofenceCard,
               geofence.status === 'inside'
-                ? styles.geofenceCardInside
+                ? [
+                    styles.geofenceCardInside,
+                    isDark && { backgroundColor: '#052E16', borderColor: '#166534' },
+                  ]
                 : geofence.status === 'outside'
-                  ? styles.geofenceCardOutside
-                  : styles.geofenceCardUnknown,
+                  ? [
+                      styles.geofenceCardOutside,
+                      isDark && { backgroundColor: '#451A03', borderColor: '#B45309' },
+                    ]
+                  : {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
             ]}
             accessibilityRole="summary"
             accessibilityLabel={`Status Area Kampus: ${campusStatusLabel}. Jarak ${campusDistanceText}.`}
           >
-            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+            <View
+              style={[styles.cardHeaderRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
               <View style={styles.cardTitleGroup}>
                 <Ionicons
                   name="business-outline"
                   size={20}
                   color={
                     geofence.status === 'inside'
-                      ? '#15803D'
+                      ? isDark ? '#4ADE80' : '#15803D'
                       : geofence.status === 'outside'
-                        ? '#B45309'
-                        : '#1D4ED8'
+                        ? isDark ? '#FBBF24' : '#B45309'
+                        : colors.accentText
                   }
                   importantForAccessibility="no"
                 />
-                <Text style={styles.cardTitle}>Status Area Kampus</Text>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Status Area Kampus
+                </Text>
               </View>
             </View>
 
             {geofence.error ? (
-              <Text style={styles.geofenceErrorText} importantForAccessibility="no">
+              <Text
+                style={[styles.geofenceErrorText, { color: colors.danger }]}
+                importantForAccessibility="no"
+              >
                 {geofence.error}
               </Text>
             ) : (
@@ -317,10 +365,16 @@ export default function LokasiScreen() {
                   style={[
                     styles.geofenceBadge,
                     geofence.status === 'inside'
-                      ? styles.geofenceBadgeInside
+                      ? [
+                          styles.geofenceBadgeInside,
+                          isDark && { backgroundColor: '#14532D' },
+                        ]
                       : geofence.status === 'outside'
-                        ? styles.geofenceBadgeOutside
-                        : styles.geofenceBadgeUnknown,
+                        ? [
+                            styles.geofenceBadgeOutside,
+                            isDark && { backgroundColor: '#78350F' },
+                          ]
+                        : { backgroundColor: colors.surfaceMuted },
                   ]}
                 >
                   <Ionicons
@@ -334,20 +388,20 @@ export default function LokasiScreen() {
                     size={16}
                     color={
                       geofence.status === 'inside'
-                        ? '#15803D'
+                        ? isDark ? '#4ADE80' : '#15803D'
                         : geofence.status === 'outside'
-                          ? '#B45309'
-                          : '#475569'
+                          ? isDark ? '#FBBF24' : '#B45309'
+                          : colors.textSecondary
                     }
                   />
                   <Text
                     style={[
                       styles.geofenceBadgeText,
                       geofence.status === 'inside'
-                        ? styles.geofenceBadgeTextInside
+                        ? { color: isDark ? '#4ADE80' : '#15803D' }
                         : geofence.status === 'outside'
-                          ? styles.geofenceBadgeTextOutside
-                          : styles.geofenceBadgeTextUnknown,
+                          ? { color: isDark ? '#FBBF24' : '#B45309' }
+                          : { color: colors.textSecondary },
                     ]}
                   >
                     {campusStatusLabel}
@@ -355,9 +409,18 @@ export default function LokasiScreen() {
                 </View>
 
                 {/* Jarak */}
-                <View style={styles.geofenceDistRow}>
-                  <Text style={styles.geofenceDistLabel}>Jarak ke Pusat</Text>
-                  <Text style={styles.geofenceDistValue}>{campusDistanceText}</Text>
+                <View
+                  style={[
+                    styles.geofenceDistRow,
+                    isDark && { backgroundColor: 'rgba(255,255,255,0.06)' },
+                  ]}
+                >
+                  <Text style={[styles.geofenceDistLabel, { color: colors.textMuted }]}>
+                    Jarak ke Pusat
+                  </Text>
+                  <Text style={[styles.geofenceDistValue, { color: colors.textPrimary }]}>
+                    {campusDistanceText}
+                  </Text>
                 </View>
               </View>
             )}
@@ -365,7 +428,10 @@ export default function LokasiScreen() {
 
           {/* ── Kartu "Lokasi Saat Ini" ──────────────────────────────────── */}
           <View
-            style={styles.locationCard}
+            style={[
+              styles.locationCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             accessibilityRole="summary"
             accessibilityLabel={
               data
@@ -373,19 +439,26 @@ export default function LokasiScreen() {
                 : 'Kartu Lokasi Saat Ini belum memiliki data posisi'
             }
           >
-            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+            <View
+              style={[styles.cardHeaderRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
               <View style={styles.cardTitleGroup}>
                 <Ionicons
                   name="location"
                   size={20}
-                  color="#1D4ED8"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.cardTitle}>Lokasi Saat Ini</Text>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Lokasi Saat Ini
+                </Text>
               </View>
               {data && !loading && (
-                <View style={styles.readyBadge}>
-                  <Text style={styles.readyBadgeText}>Tersedia</Text>
+                <View style={[styles.readyBadge, { backgroundColor: colors.accentSoft }]}>
+                  <Text style={[styles.readyBadgeText, { color: colors.accentText }]}>
+                    Tersedia
+                  </Text>
                 </View>
               )}
             </View>
@@ -396,8 +469,11 @@ export default function LokasiScreen() {
                 accessibilityRole="progressbar"
                 accessibilityLabel="Sedang mengambil lokasi perangkat"
               >
-                <ActivityIndicator size="large" color="#1D4ED8" />
-                <Text style={styles.loadingText} importantForAccessibility="no">
+                <ActivityIndicator size="large" color={colors.accentText} />
+                <Text
+                  style={[styles.loadingText, { color: colors.textSecondary }]}
+                  importantForAccessibility="no"
+                >
                   Mengambil posisi GPS perangkat...
                 </Text>
               </View>
@@ -414,17 +490,23 @@ export default function LokasiScreen() {
                       : 'alert-circle-outline'
                   }
                   size={40}
-                  color="#DC2626"
+                  color={colors.danger}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.errorTitle} importantForAccessibility="no">
+                <Text
+                  style={[styles.errorTitle, { color: colors.danger }]}
+                  importantForAccessibility="no"
+                >
                   {error.kind === 'permission_blocked'
                     ? 'Izin Lokasi Diblokir'
                     : error.kind === 'services_disabled'
                       ? 'GPS Tidak Aktif'
                       : 'Lokasi Tidak Dapat Diambil'}
                 </Text>
-                <Text style={styles.errorMessage} importantForAccessibility="no">
+                <Text
+                  style={[styles.errorMessage, { color: colors.textSecondary }]}
+                  importantForAccessibility="no"
+                >
                   {error.message}
                 </Text>
 
@@ -432,6 +514,7 @@ export default function LokasiScreen() {
                   <Pressable
                     style={({ pressed }) => [
                       styles.secondaryActionButton,
+                      { backgroundColor: colors.accent },
                       pressed && styles.buttonPressed,
                     ]}
                     onPress={handleOpenSettings}
@@ -456,6 +539,7 @@ export default function LokasiScreen() {
                   <Pressable
                     style={({ pressed }) => [
                       styles.secondaryActionButton,
+                      { backgroundColor: colors.accent },
                       pressed && styles.buttonPressed,
                     ]}
                     onPress={handleFetchLocation}
@@ -480,23 +564,31 @@ export default function LokasiScreen() {
               </View>
             ) : data ? (
               <View style={styles.coordsContainer} importantForAccessibility="no">
-                <View style={styles.coordRow}>
-                  <Text style={styles.coordLabel}>Latitude</Text>
-                  <Text style={styles.coordValue}>
+                <View style={[styles.coordRow, { borderBottomColor: colors.border }]}>
+                  <Text style={[styles.coordLabel, { color: colors.textMuted }]}>
+                    Latitude
+                  </Text>
+                  <Text style={[styles.coordValue, { color: colors.textPrimary }]}>
                     {data.latitude.toFixed(6)}
                   </Text>
                 </View>
 
-                <View style={styles.coordRow}>
-                  <Text style={styles.coordLabel}>Longitude</Text>
-                  <Text style={styles.coordValue}>
+                <View style={[styles.coordRow, { borderBottomColor: colors.border }]}>
+                  <Text style={[styles.coordLabel, { color: colors.textMuted }]}>
+                    Longitude
+                  </Text>
+                  <Text style={[styles.coordValue, { color: colors.textPrimary }]}>
                     {data.longitude.toFixed(6)}
                   </Text>
                 </View>
 
                 <View style={[styles.coordRow, styles.coordRowLast]}>
-                  <Text style={styles.coordLabel}>Akurasi</Text>
-                  <Text style={styles.coordValue}>{accuracyText}</Text>
+                  <Text style={[styles.coordLabel, { color: colors.textMuted }]}>
+                    Akurasi
+                  </Text>
+                  <Text style={[styles.coordValue, { color: colors.textPrimary }]}>
+                    {accuracyText}
+                  </Text>
                 </View>
               </View>
             ) : (
@@ -504,11 +596,13 @@ export default function LokasiScreen() {
                 <Ionicons
                   name="compass-outline"
                   size={40}
-                  color="#94A3B8"
+                  color={colors.textMuted}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.emptyTitle}>Belum Ada Data Lokasi</Text>
-                <Text style={styles.emptySubtitle}>
+                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                  Belum Ada Data Lokasi
+                </Text>
+                <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
                   Tekan tombol &quot;Ambil Lokasi&quot; di bawah untuk membaca
                   koordinat GPS perangkatmu.
                 </Text>
@@ -518,7 +612,10 @@ export default function LokasiScreen() {
 
           {/* ── Kartu "Alamat Saat Ini" ──────────────────────────────────── */}
           <View
-            style={styles.addressCard}
+            style={[
+              styles.addressCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             accessibilityRole="summary"
             accessibilityLabel={
               address
@@ -526,19 +623,26 @@ export default function LokasiScreen() {
                 : 'Kartu Alamat Saat Ini belum memiliki data'
             }
           >
-            <View style={styles.cardHeaderRow} importantForAccessibility="no">
+            <View
+              style={[styles.cardHeaderRow, { borderBottomColor: colors.border }]}
+              importantForAccessibility="no"
+            >
               <View style={styles.cardTitleGroup}>
                 <Ionicons
                   name="map-outline"
                   size={20}
-                  color="#1D4ED8"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.cardTitle}>Alamat Saat Ini</Text>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                  Alamat Saat Ini
+                </Text>
               </View>
               {address && !geoLoading && (
-                <View style={styles.readyBadge}>
-                  <Text style={styles.readyBadgeText}>Tersedia</Text>
+                <View style={[styles.readyBadge, { backgroundColor: colors.accentSoft }]}>
+                  <Text style={[styles.readyBadgeText, { color: colors.accentText }]}>
+                    Tersedia
+                  </Text>
                 </View>
               )}
             </View>
@@ -549,8 +653,11 @@ export default function LokasiScreen() {
                 accessibilityRole="progressbar"
                 accessibilityLabel="Sedang mengambil alamat"
               >
-                <ActivityIndicator size="small" color="#1D4ED8" />
-                <Text style={styles.loadingText} importantForAccessibility="no">
+                <ActivityIndicator size="small" color={colors.accentText} />
+                <Text
+                  style={[styles.loadingText, { color: colors.textSecondary }]}
+                  importantForAccessibility="no"
+                >
                   Mengambil alamat...
                 </Text>
               </View>
@@ -563,13 +670,19 @@ export default function LokasiScreen() {
                 <Ionicons
                   name="alert-circle-outline"
                   size={32}
-                  color="#DC2626"
+                  color={colors.danger}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.errorTitle} importantForAccessibility="no">
+                <Text
+                  style={[styles.errorTitle, { color: colors.danger }]}
+                  importantForAccessibility="no"
+                >
                   Gagal Mengambil Alamat
                 </Text>
-                <Text style={styles.errorMessage} importantForAccessibility="no">
+                <Text
+                  style={[styles.errorMessage, { color: colors.textSecondary }]}
+                  importantForAccessibility="no"
+                >
                   {geoError}
                 </Text>
               </View>
@@ -578,20 +691,22 @@ export default function LokasiScreen() {
                 <Ionicons
                   name="pin"
                   size={18}
-                  color="#1D4ED8"
+                  color={colors.accentText}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.addressText}>{address}</Text>
+                <Text style={[styles.addressText, { color: colors.textPrimary }]}>
+                  {address}
+                </Text>
               </View>
             ) : (
               <View style={styles.emptyBox} importantForAccessibility="no">
                 <Ionicons
                   name="map-outline"
                   size={36}
-                  color="#94A3B8"
+                  color={colors.textMuted}
                   importantForAccessibility="no"
                 />
-                <Text style={styles.emptySubtitle}>
+                <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
                   Alamat akan muncul otomatis setelah lokasi berhasil diambil.
                 </Text>
               </View>
@@ -602,6 +717,7 @@ export default function LokasiScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.primaryButton,
+              { backgroundColor: colors.accent, shadowColor: colors.accent },
               pressed && styles.buttonPressed,
               loading && styles.buttonDisabled,
             ]}

@@ -55,6 +55,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppTheme } from '@/utils/appTheme';
 
 type Subscription = ReturnType<typeof Accelerometer.addListener>;
 
@@ -126,6 +127,7 @@ function LineChart({
   color: string;
   label: string;
 }) {
+  const { colors, isDark } = useAppTheme();
   const screenWidth = Dimensions.get('window').width;
   // Lebar tersedia: layar - padding kartu (20*2) - padding dalam (20*2)
   const chartWidth = screenWidth - 40 - 40;
@@ -134,11 +136,14 @@ function LineChart({
   if (count < 2) {
     return (
       <View
-        style={[chartStyles.container, { height: CHART_HEIGHT, width: chartWidth }]}
+        style={[
+          chartStyles.container,
+          { height: CHART_HEIGHT, width: chartWidth, backgroundColor: colors.background },
+        ]}
         accessibilityElementsHidden
         importantForAccessibility="no"
       >
-        <Text style={chartStyles.waitText}>Menunggu data…</Text>
+        <Text style={[chartStyles.waitText, { color: colors.textMuted }]}>Menunggu data…</Text>
       </View>
     );
   }
@@ -153,7 +158,10 @@ function LineChart({
 
   return (
     <View
-      style={[chartStyles.container, { height: CHART_HEIGHT, width: chartWidth }]}
+      style={[
+        chartStyles.container,
+        { height: CHART_HEIGHT, width: chartWidth, backgroundColor: colors.background },
+      ]}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
@@ -164,7 +172,7 @@ function LineChart({
       <View
         style={[
           chartStyles.zeroLine,
-          { top: CHART_HEIGHT - normY(0) },
+          { top: CHART_HEIGHT - normY(0), backgroundColor: isDark ? '#475569' : '#CBD5E1' },
         ]}
       />
 
@@ -257,13 +265,16 @@ const chartStyles = StyleSheet.create({
  * secara otomatis tanpa mengganggu konten lain.
  */
 function ShakeStatusBanner({ status }: { status: ShakeStatus }) {
+  const { colors, isDark } = useAppTheme();
   const isDetected = status === 'detected';
 
   return (
     <View
       style={[
         shakeStyles.banner,
-        isDetected ? shakeStyles.bannerDetected : shakeStyles.bannerIdle,
+        isDetected
+          ? [shakeStyles.bannerDetected, isDark && { backgroundColor: '#451A03', borderColor: '#B45309' }]
+          : [shakeStyles.bannerIdle, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }],
       ]}
       // accessibilityLiveRegion: pembaca layar membacakan teks saat berubah
       accessibilityLiveRegion="polite"
@@ -278,20 +289,25 @@ function ShakeStatusBanner({ status }: { status: ShakeStatus }) {
         <Ionicons
           name={isDetected ? 'flash' : 'radio-button-on-outline'}
           size={18}
-          color={isDetected ? '#9A3412' : '#0F766E'}
+          color={isDetected ? (isDark ? '#FDBA74' : '#9A3412') : colors.accentText}
           importantForAccessibility="no"
         />
         <Text
           style={[
             shakeStyles.bannerText,
-            isDetected ? shakeStyles.bannerTextDetected : shakeStyles.bannerTextIdle,
+            isDetected
+              ? { color: isDark ? '#FDBA74' : '#9A3412' }
+              : { color: colors.accentText },
           ]}
           importantForAccessibility="no"
         >
           {isDetected ? 'Goyangan Terdeteksi!' : 'Siap'}
         </Text>
       </View>
-      <Text style={shakeStyles.bannerSub} importantForAccessibility="no">
+      <Text
+        style={[shakeStyles.bannerSub, { color: colors.textSecondary }]}
+        importantForAccessibility="no"
+      >
         {isDetected
           ? `Magnitude > ${SHAKE_THRESHOLD} g`
           : `Threshold: ${SHAKE_THRESHOLD} g · Goyangkan perangkat`}
@@ -342,6 +358,7 @@ const shakeStyles = StyleSheet.create({
 // ─── Komponen Utama ───────────────────────────────────────────────────────────
 
 export default function SensorScreen() {
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
 
   // State: ketersediaan sensor dan status izin
@@ -554,9 +571,9 @@ export default function SensorScreen() {
   // ─── Render: sensor tidak tersedia ────────────────────────────────────────
   if (isAvailable === false) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" />
-        <View style={styles.screenContainer}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle={colors.statusBarStyle} />
+        <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
           <PageHeader router={router} />
           <View
             style={styles.feedbackContainer}
@@ -566,13 +583,19 @@ export default function SensorScreen() {
             <Ionicons
               name="hardware-chip-outline"
               size={56}
-              color="#CBD5E1"
+              color={colors.textMuted}
               importantForAccessibility="no"
             />
-            <Text style={styles.feedbackTitle} importantForAccessibility="no">
+            <Text
+              style={[styles.feedbackTitle, { color: colors.textPrimary }]}
+              importantForAccessibility="no"
+            >
               Sensor Tidak Tersedia
             </Text>
-            <Text style={styles.feedbackSubtitle} importantForAccessibility="no">
+            <Text
+              style={[styles.feedbackSubtitle, { color: colors.textSecondary }]}
+              importantForAccessibility="no"
+            >
               Sensor tidak tersedia di perangkat ini.{'\n'}
               Coba di perangkat fisik Android atau iOS.
             </Text>
@@ -585,9 +608,9 @@ export default function SensorScreen() {
   // ─── Render: izin ditolak ─────────────────────────────────────────────────
   if (permissionStatus === 'denied') {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" />
-        <View style={styles.screenContainer}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle={colors.statusBarStyle} />
+        <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
           <PageHeader router={router} />
           <View
             style={styles.feedbackContainer}
@@ -597,19 +620,26 @@ export default function SensorScreen() {
             <Ionicons
               name="lock-closed-outline"
               size={56}
-              color="#FCA5A5"
+              color={colors.danger}
               importantForAccessibility="no"
             />
-            <Text style={styles.feedbackTitle} importantForAccessibility="no">
+            <Text
+              style={[styles.feedbackTitle, { color: colors.textPrimary }]}
+              importantForAccessibility="no"
+            >
               Izin Ditolak
             </Text>
-            <Text style={styles.feedbackSubtitle} importantForAccessibility="no">
+            <Text
+              style={[styles.feedbackSubtitle, { color: colors.textSecondary }]}
+              importantForAccessibility="no"
+            >
               Akses sensor gerak diperlukan agar fitur ini berjalan.{'\n'}
               Buka pengaturan dan aktifkan izin sensor gerak untuk aplikasi ini.
             </Text>
             <Pressable
               style={({ pressed }) => [
                 styles.settingsButton,
+                { backgroundColor: colors.accent },
                 pressed && styles.buttonPressed,
               ]}
               onPress={handleOpenSettings}
@@ -635,9 +665,9 @@ export default function SensorScreen() {
 
   // ─── Render utama ─────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.screenContainer}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
+      <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
         <PageHeader router={router} />
 
         <ScrollView
@@ -648,7 +678,9 @@ export default function SensorScreen() {
           <View
             style={[
               styles.statusCard,
-              isListening ? styles.statusCardActive : styles.statusCardIdle,
+              isListening
+                ? [styles.statusCardActive, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]
+                : { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
             accessibilityRole="text"
             accessibilityLabel={
@@ -668,14 +700,14 @@ export default function SensorScreen() {
               <Text
                 style={[
                   styles.statusText,
-                  isListening ? styles.statusTextActive : styles.statusTextIdle,
+                  { color: isListening ? colors.accentText : colors.textSecondary },
                 ]}
                 importantForAccessibility="no"
               >
                 {isListening ? 'Sensor Aktif' : 'Sensor Tidak Aktif'}
               </Text>
             </View>
-            <Text style={styles.statusDesc} importantForAccessibility="no">
+            <Text style={[styles.statusDesc, { color: colors.textMuted }]} importantForAccessibility="no">
               {isListening
                 ? `Diperbarui setiap ${UPDATE_INTERVAL_MS} ms`
                 : 'Tekan tombol di bawah untuk mulai membaca data'}
@@ -689,7 +721,10 @@ export default function SensorScreen() {
 
           {/* ── Kartu Nilai X, Y, Z (2 desimal + satuan g) ───────────────── */}
           <View
-            style={styles.dataCard}
+            style={[
+              styles.dataCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             accessibilityRole="text"
             accessibilityLabel={
               `Nilai accelerometer: ` +
@@ -698,40 +733,72 @@ export default function SensorScreen() {
               `Z ${accelData.z.toFixed(2)} g`
             }
           >
-            <Text style={styles.dataCardTitle} importantForAccessibility="no">
+            <Text
+              style={[styles.dataCardTitle, { color: colors.textPrimary }]}
+              importantForAccessibility="no"
+            >
               Data Accelerometer
             </Text>
 
             <View style={styles.axisGrid} importantForAccessibility="no">
               {/* Kartu X */}
-              <View style={[styles.axisCard, styles.axisCardX]}>
+              <View
+                style={[
+                  styles.axisCard,
+                  styles.axisCardX,
+                  isDark && { backgroundColor: '#1E293B', borderColor: '#3B82F6' },
+                ]}
+              >
                 <Text style={styles.axisLabel}>X</Text>
-                <Text style={styles.axisValue}>{accelData.x.toFixed(2)}</Text>
-                <Text style={styles.axisUnit}>g</Text>
-                <Text style={styles.axisDesc}>Kiri ↔ Kanan</Text>
+                <Text style={[styles.axisValue, { color: colors.textPrimary }]}>
+                  {accelData.x.toFixed(2)}
+                </Text>
+                <Text style={[styles.axisUnit, { color: colors.textMuted }]}>g</Text>
+                <Text style={[styles.axisDesc, { color: colors.textMuted }]}>Kiri ↔ Kanan</Text>
               </View>
 
               {/* Kartu Y */}
-              <View style={[styles.axisCard, styles.axisCardY]}>
+              <View
+                style={[
+                  styles.axisCard,
+                  styles.axisCardY,
+                  isDark && { backgroundColor: '#1E293B', borderColor: '#10B981' },
+                ]}
+              >
                 <Text style={styles.axisLabel}>Y</Text>
-                <Text style={styles.axisValue}>{accelData.y.toFixed(2)}</Text>
-                <Text style={styles.axisUnit}>g</Text>
-                <Text style={styles.axisDesc}>Atas ↕ Bawah</Text>
+                <Text style={[styles.axisValue, { color: colors.textPrimary }]}>
+                  {accelData.y.toFixed(2)}
+                </Text>
+                <Text style={[styles.axisUnit, { color: colors.textMuted }]}>g</Text>
+                <Text style={[styles.axisDesc, { color: colors.textMuted }]}>Atas ↕ Bawah</Text>
               </View>
 
               {/* Kartu Z */}
-              <View style={[styles.axisCard, styles.axisCardZ]}>
+              <View
+                style={[
+                  styles.axisCard,
+                  styles.axisCardZ,
+                  isDark && { backgroundColor: '#1E293B', borderColor: '#F97316' },
+                ]}
+              >
                 <Text style={styles.axisLabel}>Z</Text>
-                <Text style={styles.axisValue}>{accelData.z.toFixed(2)}</Text>
-                <Text style={styles.axisUnit}>g</Text>
-                <Text style={styles.axisDesc}>Depan ↔ Belakang</Text>
+                <Text style={[styles.axisValue, { color: colors.textPrimary }]}>
+                  {accelData.z.toFixed(2)}
+                </Text>
+                <Text style={[styles.axisUnit, { color: colors.textMuted }]}>g</Text>
+                <Text style={[styles.axisDesc, { color: colors.textMuted }]}>Depan ↔ Belakang</Text>
               </View>
             </View>
 
             {/* Magnitude */}
-            <View style={styles.magnitudeRow} importantForAccessibility="no">
-              <Text style={styles.magnitudeLabel}>Magnitude |a|</Text>
-              <Text style={styles.magnitudeValue}>
+            <View
+              style={[styles.magnitudeRow, { borderTopColor: colors.border }]}
+              importantForAccessibility="no"
+            >
+              <Text style={[styles.magnitudeLabel, { color: colors.textMuted }]}>
+                Magnitude |a|
+              </Text>
+              <Text style={[styles.magnitudeValue, { color: colors.textPrimary }]}>
                 {Math.sqrt(
                   accelData.x ** 2 + accelData.y ** 2 + accelData.z ** 2
                 ).toFixed(2)}{' '}
@@ -742,11 +809,17 @@ export default function SensorScreen() {
 
           {/* ── Grafik Riwayat 20 Nilai Terakhir ─────────────────────────── */}
           <View
-            style={styles.chartCard}
+            style={[
+              styles.chartCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             accessibilityRole="text"
             accessibilityLabel="Grafik riwayat 20 nilai accelerometer terakhir untuk sumbu X, Y, dan Z"
           >
-            <Text style={styles.dataCardTitle} importantForAccessibility="no">
+            <Text
+              style={[styles.dataCardTitle, { color: colors.textPrimary }]}
+              importantForAccessibility="no"
+            >
               Riwayat 20 Nilai Terakhir
             </Text>
 
@@ -768,7 +841,7 @@ export default function SensorScreen() {
               <LineChart data={historyZ} color="#F97316" label="Z (g)" />
             </View>
 
-            <Text style={styles.chartFootnote} importantForAccessibility="no">
+            <Text style={[styles.chartFootnote, { color: colors.textMuted }]} importantForAccessibility="no">
               Garis abu-abu = nilai 0 g · rentang tampil: −2 g s.d. +2 g
             </Text>
           </View>
@@ -805,7 +878,10 @@ export default function SensorScreen() {
 
           {/* ── Info Box ─────────────────────────────────────────────────── */}
           <View
-            style={styles.infoBox}
+            style={[
+              styles.infoBox,
+              { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
+            ]}
             accessibilityRole="text"
             accessibilityLabel={
               'Informasi: Accelerometer mengukur percepatan linear perangkat pada tiga sumbu dalam satuan g sekitar 9,8 meter per detik kuadrat. Deteksi goyangan aktif saat magnitude melebihi 2,5 g'
@@ -814,10 +890,16 @@ export default function SensorScreen() {
             <Ionicons
               name="information-circle-outline"
               size={18}
-              color="#0284C7"
+              color={colors.accentText}
               importantForAccessibility="no"
             />
-            <Text style={styles.infoBoxText} importantForAccessibility="no">
+            <Text
+              style={[
+                styles.infoBoxText,
+                { color: isDark ? colors.textPrimary : '#0369A1' },
+              ]}
+              importantForAccessibility="no"
+            >
               Accelerometer mengukur percepatan linear perangkat pada tiga sumbu dalam satuan{' '}
               <Text style={styles.infoBoxBold}>g</Text> (≈ 9,8 m/s²). Saat perangkat diam dan
               rata, sumbu Z ≈ 1 g (gravitasi bumi).{'\n'}
@@ -834,8 +916,15 @@ export default function SensorScreen() {
 // ─── Sub-komponen: Header ─────────────────────────────────────────────────────
 
 function PageHeader({ router }: { router: ReturnType<typeof useRouter> }) {
+  const { colors } = useAppTheme();
+
   return (
-    <View style={styles.pageHeader}>
+    <View
+      style={[
+        styles.pageHeader,
+        { backgroundColor: colors.surface, borderBottomColor: colors.border },
+      ]}
+    >
       <Pressable
         style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]}
         onPress={() => router.back()}
@@ -843,11 +932,11 @@ function PageHeader({ router }: { router: ReturnType<typeof useRouter> }) {
         accessibilityLabel="Kembali ke halaman sebelumnya"
         accessibilityHint="Navigasi kembali ke halaman Profil"
       >
-        <Ionicons name="arrow-back" size={22} color="#0F172A" importantForAccessibility="no" />
+        <Ionicons name="arrow-back" size={22} color={colors.textPrimary} importantForAccessibility="no" />
       </Pressable>
       <View style={styles.headerTitleWrapper}>
-        <Text style={styles.pageTitle}>Sensor Gerak</Text>
-        <Text style={styles.pageSubtitle}>Accelerometer perangkat</Text>
+        <Text style={[styles.pageTitle, { color: colors.textPrimary }]}>Sensor Gerak</Text>
+        <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>Accelerometer perangkat</Text>
       </View>
     </View>
   );

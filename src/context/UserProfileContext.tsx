@@ -19,6 +19,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -239,19 +240,32 @@ export function UserProfileProvider({
     setThemeModeState(mode);
   }, []);
 
+  // Dihafal supaya konsumen Context hanya dirender ulang bila isinya benar-benar berubah
+  const profileValue = useMemo<UserProfileContextValue>(
+    () => ({
+      displayName,
+      themeMode,
+      isHydrated,
+      setDisplayName,
+      setThemeMode,
+      appState,
+      backgroundCount,
+      lastActiveAt,
+    }),
+    [
+      displayName,
+      themeMode,
+      isHydrated,
+      setDisplayName,
+      setThemeMode,
+      appState,
+      backgroundCount,
+      lastActiveAt,
+    ],
+  );
+
   return (
-    <UserProfileContext.Provider
-      value={{
-        displayName,
-        themeMode,
-        isHydrated,
-        setDisplayName,
-        setThemeMode,
-        appState,
-        backgroundCount,
-        lastActiveAt,
-      }}
-    >
+    <UserProfileContext.Provider value={profileValue}>
       {children}
     </UserProfileContext.Provider>
   );

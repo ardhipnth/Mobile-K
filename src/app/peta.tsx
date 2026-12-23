@@ -29,11 +29,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CAMPUS_CENTER, CAMPUS_NAME, CAMPUS_RADIUS_M } from '@/constants/campus';
 import { useCampusGeofence } from '@/hooks/useCampusGeofence';
+import { useAppTheme } from '@/utils/appTheme';
 
 // ── Ukuran visualisasi lingkaran geofence ──────────────────────────────────────
 const CIRCLE_SIZE = 200; // diameter tampilan (dp)
 
 export default function PetaScreen() {
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
   const geofence = useCampusGeofence();
   const isInside = geofence.status === 'inside';
@@ -47,11 +49,19 @@ export default function PetaScreen() {
       : null;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top', 'bottom']}
+    >
+      <StatusBar barStyle={colors.statusBarStyle} />
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <Pressable
           style={({ pressed }) => [
             styles.backButton,
@@ -65,15 +75,21 @@ export default function PetaScreen() {
           <Ionicons
             name="arrow-back"
             size={20}
-            color="#1D4ED8"
+            color={colors.accentText}
             importantForAccessibility="no"
           />
-          <Text style={styles.backButtonText} importantForAccessibility="no">
+          <Text
+            style={[styles.backButtonText, { color: colors.accentText }]}
+            importantForAccessibility="no"
+          >
             Kembali
           </Text>
         </Pressable>
 
-        <Text style={styles.headerTitle} accessibilityRole="header">
+        <Text
+          style={[styles.headerTitle, { color: colors.textPrimary }]}
+          accessibilityRole="header"
+        >
           Peta Kampus
         </Text>
 
@@ -157,7 +173,7 @@ export default function PetaScreen() {
           </View>
 
           {/* Label radius */}
-          <Text style={styles.radarLabel} importantForAccessibility="no">
+          <Text style={[styles.radarLabel, { color: colors.textMuted }]} importantForAccessibility="no">
             Radius: {CAMPUS_RADIUS_M} m
           </Text>
         </View>
@@ -167,10 +183,19 @@ export default function PetaScreen() {
           style={[
             styles.statusCard,
             isInside
-              ? styles.statusCardInside
+              ? [
+                  styles.statusCardInside,
+                  isDark && { backgroundColor: '#052E16', borderColor: '#166534' },
+                ]
               : geofence.status === 'outside'
-                ? styles.statusCardOutside
-                : styles.statusCardUnknown,
+                ? [
+                    styles.statusCardOutside,
+                    isDark && { backgroundColor: '#451A03', borderColor: '#B45309' },
+                  ]
+                : {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
           ]}
           accessibilityRole="summary"
           accessibilityLabel={`Status: ${
@@ -187,22 +212,32 @@ export default function PetaScreen() {
             }
             size={32}
             color={
-              isInside ? '#15803D' : geofence.status === 'outside' ? '#B45309' : '#475569'
+              isInside
+                ? isDark ? '#4ADE80' : '#15803D'
+                : geofence.status === 'outside'
+                  ? isDark ? '#FBBF24' : '#B45309'
+                  : colors.textSecondary
             }
             importantForAccessibility="no"
           />
           <View style={styles.statusCardText} importantForAccessibility="no">
-            <Text style={[styles.statusTitle,
-              isInside ? styles.statusTitleInside
-              : geofence.status === 'outside' ? styles.statusTitleOutside
-              : styles.statusTitleUnknown]}>
+            <Text
+              style={[
+                styles.statusTitle,
+                isInside
+                  ? { color: isDark ? '#4ADE80' : '#15803D' }
+                  : geofence.status === 'outside'
+                    ? { color: isDark ? '#FBBF24' : '#B45309' }
+                    : { color: colors.textPrimary },
+              ]}
+            >
               {isInside
                 ? 'Dalam Area Kampus'
                 : geofence.status === 'outside'
                   ? 'Di Luar Area Kampus'
                   : 'Memantau Posisi…'}
             </Text>
-            <Text style={styles.statusSubtitle}>
+            <Text style={[styles.statusSubtitle, { color: colors.textSecondary }]}>
               {geofence.distance !== null
                 ? `${geofence.distance.toLocaleString('id-ID')} m dari pusat ${CAMPUS_NAME}`
                 : 'Menunggu data GPS…'}
@@ -212,42 +247,66 @@ export default function PetaScreen() {
 
         {/* ── Info pusat kampus ────────────────────────────────────────────── */}
         <View
-          style={styles.infoCard}
+          style={[
+            styles.infoCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
           accessibilityRole="text"
           accessibilityLabel={`Pusat kampus: Latitude ${CAMPUS_CENTER.latitude}, Longitude ${CAMPUS_CENTER.longitude}. Radius geofence: ${CAMPUS_RADIUS_M} meter.`}
         >
-          <Text style={styles.infoCardTitle} importantForAccessibility="no">
+          <Text
+            style={[styles.infoCardTitle, { color: colors.textMuted }]}
+            importantForAccessibility="no"
+          >
             Pusat {CAMPUS_NAME}
           </Text>
 
-          <View style={styles.infoRow} importantForAccessibility="no">
-            <Text style={styles.infoLabel}>Latitude</Text>
-            <Text style={styles.infoValue}>{CAMPUS_CENTER.latitude.toFixed(6)}</Text>
+          <View
+            style={[styles.infoRow, { borderBottomColor: colors.border }]}
+            importantForAccessibility="no"
+          >
+            <Text style={[styles.infoLabel, { color: colors.textMuted }]}>Latitude</Text>
+            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>
+              {CAMPUS_CENTER.latitude.toFixed(6)}
+            </Text>
           </View>
-          <View style={styles.infoRow} importantForAccessibility="no">
-            <Text style={styles.infoLabel}>Longitude</Text>
-            <Text style={styles.infoValue}>{CAMPUS_CENTER.longitude.toFixed(6)}</Text>
+          <View
+            style={[styles.infoRow, { borderBottomColor: colors.border }]}
+            importantForAccessibility="no"
+          >
+            <Text style={[styles.infoLabel, { color: colors.textMuted }]}>Longitude</Text>
+            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>
+              {CAMPUS_CENTER.longitude.toFixed(6)}
+            </Text>
           </View>
           <View style={[styles.infoRow, styles.infoRowLast]} importantForAccessibility="no">
-            <Text style={styles.infoLabel}>Radius Geofence</Text>
-            <Text style={styles.infoValue}>{CAMPUS_RADIUS_M} m</Text>
+            <Text style={[styles.infoLabel, { color: colors.textMuted }]}>Radius Geofence</Text>
+            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>
+              {CAMPUS_RADIUS_M} m
+            </Text>
           </View>
         </View>
 
         {/* Error geofence */}
         {geofence.error && (
           <View
-            style={styles.errorBar}
+            style={[
+              styles.errorBar,
+              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+            ]}
             accessibilityRole="alert"
             accessibilityLabel={`Error geofence: ${geofence.error}`}
           >
             <Ionicons
               name="alert-circle-outline"
               size={16}
-              color="#DC2626"
+              color={colors.danger}
               importantForAccessibility="no"
             />
-            <Text style={styles.errorBarText} importantForAccessibility="no">
+            <Text
+              style={[styles.errorBarText, { color: colors.danger }]}
+              importantForAccessibility="no"
+            >
               {geofence.error}
             </Text>
           </View>

@@ -31,27 +31,28 @@
  *  → Alert "Sesi berakhir, silakan login lagi" → navigasi ke halaman login
  */
 
+import { onUnauthorized } from '@/services/apiClient';
+import type { AuthUser } from '@/services/authService';
+import * as authService from '@/services/authService';
+import {
+  deleteAccessToken,
+  deleteUserData,
+  getAccessToken,
+  getUserData,
+  saveAccessToken,
+  saveUserData,
+} from '@/utils/secureStore';
+import { useRouter } from 'expo-router';
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { Alert } from 'react-native';
-import { useRouter } from 'expo-router';
-import {
-  saveAccessToken,
-  getAccessToken,
-  deleteAccessToken,
-  saveUserData,
-  getUserData,
-  deleteUserData,
-} from '@/utils/secureStore';
-import * as authService from '@/services/authService';
-import type { AuthUser } from '@/services/authService';
-import { onUnauthorized } from '@/services/apiClient';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -168,11 +169,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setState({
             user: stored
               ? {
-                  id: stored.id,
-                  name: stored.name,
-                  email: stored.email,
-                  nim: stored.nim,
-                }
+                id: stored.id,
+                name: stored.name,
+                email: stored.email,
+                nim: stored.nim,
+              }
               : null,
             token,
             isLoading: false,
@@ -335,8 +336,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsubscribe;
   }, [logout]);
 
+  // Dihafal supaya konsumen Context hanya dirender ulang saat isinya benar-benar berubah
+  const authValue = useMemo(
+    () => ({ ...state, login, register, logout }),
+    [state, login, register, logout],
+  );
+
   return (
-    <AuthContext.Provider value={{ ...state, login, register, logout }}>
+    <AuthContext.Provider value={authValue}>
       {children}
     </AuthContext.Provider>
   );

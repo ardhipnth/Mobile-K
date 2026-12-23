@@ -1,14 +1,15 @@
+import { useAppTheme } from '@/utils/appTheme';
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import {
-  View,
-  Text,
   Image,
   Pressable,
-  StyleSheet,
   StyleProp,
+  StyleSheet,
+  Text,
+  View,
   ViewStyle,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 
 export interface ProductItem {
   id: string;
@@ -36,18 +37,23 @@ interface ProductCardProps {
   onToggleWishlist?: (productId: string) => void;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+// Dibuat sekali di level modul. Membuat Intl.NumberFormat di setiap render itu mahal.
+const priceFormatter = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+});
+
+const ProductCardBase: React.FC<ProductCardProps> = ({
   product,
   onPress,
   style,
   isWishlisted = false,
   onToggleWishlist,
 }) => {
-  const formattedPrice = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(product.price);
+  const { colors, isDark } = useAppTheme();
+
+  const formattedPrice = priceFormatter.format(product.price);
 
   // Tambahkan info NIM ke label aksesibilitas jika terverifikasi
   const nimSuffix = product.isNIMVerified
@@ -62,6 +68,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     <Pressable
       style={({ pressed }) => [
         styles.cardContainer,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        },
         style,
         pressed && styles.cardPressed,
       ]}
@@ -71,7 +81,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       accessibilityHint="Ketuk untuk melihat detail barang dan menghubungi penjual"
     >
       {/* Gambar Produk — dekoratif, diabaikan screen reader */}
-      <View style={styles.imageWrapper} importantForAccessibility="no">
+      <View
+        style={[styles.imageWrapper, { backgroundColor: colors.surfaceMuted }]}
+        importantForAccessibility="no"
+      >
         <Image
           source={{ uri: product.imageUrl }}
           style={styles.productImage}
@@ -121,9 +134,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       {/* Informasi Produk — semua teks diabaikan karena label sudah lengkap di Pressable */}
       <View style={styles.contentContainer} importantForAccessibility="no">
         {/* Fakultas Badge */}
-        <View style={styles.facultyBadge} importantForAccessibility="no">
+        <View
+          style={[styles.facultyBadge, { backgroundColor: colors.accentSoft }]}
+          importantForAccessibility="no"
+        >
           <Text
-            style={styles.facultyBadgeText}
+            style={[styles.facultyBadgeText, { color: colors.accentText }]}
             numberOfLines={1}
             importantForAccessibility="no"
           >
@@ -133,7 +149,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Judul Barang */}
         <Text
-          style={styles.titleText}
+          style={[styles.titleText, { color: colors.textPrimary }]}
           numberOfLines={2}
           importantForAccessibility="no"
         >
@@ -141,7 +157,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </Text>
 
         {/* Harga */}
-        <Text style={styles.priceText} importantForAccessibility="no">
+        <Text
+          style={[styles.priceText, { color: isDark ? '#5EEAD4' : '#0D9488' }]}
+          importantForAccessibility="no"
+        >
           {formattedPrice}
         </Text>
 
@@ -150,11 +169,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <Ionicons
             name="location-sharp"
             size={13}
-            color="#64748B"
+            color={colors.textMuted}
             importantForAccessibility="no"
           />
           <Text
-            style={styles.locationText}
+            style={[styles.locationText, { color: colors.textSecondary }]}
             numberOfLines={1}
             importantForAccessibility="no"
           >
@@ -163,23 +182,38 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </View>
 
         {/* Penjual & Verifikasi NIM */}
-        <View style={styles.sellerRow} importantForAccessibility="no">
+        <View
+          style={[styles.sellerRow, { borderTopColor: colors.border }]}
+          importantForAccessibility="no"
+        >
           <Text
-            style={styles.sellerNameText}
+            style={[styles.sellerNameText, { color: colors.textSecondary }]}
             numberOfLines={1}
             importantForAccessibility="no"
           >
             {product.sellerName}
           </Text>
           {product.isNIMVerified && (
-            <View style={styles.verifiedBadge} importantForAccessibility="no">
+            <View
+              style={[
+                styles.verifiedBadge,
+                { backgroundColor: isDark ? '#064E3B' : '#ECFDF5' },
+              ]}
+              importantForAccessibility="no"
+            >
               <Ionicons
                 name="shield-checkmark"
                 size={12}
-                color="#059669"
+                color={isDark ? '#34D399' : '#059669'}
                 importantForAccessibility="no"
               />
-              <Text style={styles.verifiedText} importantForAccessibility="no">
+              <Text
+                style={[
+                  styles.verifiedText,
+                  { color: isDark ? '#34D399' : '#059669' },
+                ]}
+                importantForAccessibility="no"
+              >
                 NIM ✓
               </Text>
             </View>
@@ -327,5 +361,8 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
 });
+
+// React.memo: kartu hanya dirender ulang bila props-nya berubah.
+export const ProductCard = React.memo(ProductCardBase);
 
 export default ProductCard;
