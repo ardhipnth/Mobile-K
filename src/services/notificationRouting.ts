@@ -18,7 +18,9 @@ export const SCREEN_ROUTES = {
 } as const;
 
 export type NotificationScreenName = keyof typeof SCREEN_ROUTES;
-export type NotificationRoute = (typeof SCREEN_ROUTES)[NotificationScreenName];
+export type NotificationRoute =
+  | (typeof SCREEN_ROUTES)[NotificationScreenName]
+  | `/chat/${string}`;
 
 /**
  * Mengambil rute tujuan yang valid dari payload `data` notifikasi.
@@ -37,6 +39,16 @@ export function getRouteFromData(data: unknown): NotificationRoute | null {
 
   if (typeof screen !== 'string') {
     return null;
+  }
+
+  if (
+    screen === 'chat' &&
+    typeof record.conversationId === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      record.conversationId,
+    )
+  ) {
+    return `/chat/${record.conversationId}`;
   }
 
   if (!Object.prototype.hasOwnProperty.call(SCREEN_ROUTES, screen)) {

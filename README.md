@@ -1,56 +1,89 @@
-# Welcome to your Expo app 👋
+# KampusMarket
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Marketplace mahasiswa untuk jual beli barang bekas dan menyepakati COD di area kampus.
 
-## Get started
+## Tech stack
 
-1. Install dependencies
+- Expo SDK 58, React Native, TypeScript, dan Expo Router
+- Supabase Auth untuk akun dan sesi login
+- Supabase REST API, Realtime, dan Storage untuk listing, wishlist, serta chat
+- AsyncStorage untuk cache profil
+- Expo SecureStore untuk sesi login
+- Expo Notifications untuk push notification balasan chat
+- React Native Web untuk preview browser
 
-   ```bash
-   npm install
-   ```
+## Akun
 
-2. Start the app
+| Email | Password |
+| --- | --- |
+| admin@demo.com | Demo1234! |
+| user@demo.com | Demo1234! |
 
-   ```bash
-   npx expo start
-   ```
+Kedua akun demo sudah dibuat pada project Supabase yang terkonfigurasi dan merupakan akun biasa, tanpa role admin istimewa. Katalog demo saat ini berisi delapan listing. NIM belum diverifikasi oleh institusi kampus.
 
-In the output, you'll find options to open the app in a
+## Fitur
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- Muat listing dari tabel `products` di Supabase.
+- Buat, edit, dan hapus listing sesuai kebijakan RLS; foto diunggah ke bucket `product-images`.
+- Simpan/hapus barang pada tabel `wishlist` dan tandai barang sudah dibeli.
+- Pilih kategori fakultas saat memasang barang; penelusuran kategori terpisah sudah dihapus.
+- Chat realtime dari detail listing, termasuk kirim foto, usulan COD, dan berbagi lokasi GPS satu kali.
+- Push notification untuk pesan baru; pendaftaran dilakukan melalui Profil → Notifikasi.
+- Registrasi dan login melalui Supabase Auth; password ditangani oleh Supabase.
+- Dukungan aksesibilitas untuk kontrol utama.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Verifikasi NIM institusi belum terhubung. Push notification harus diuji pada development build/APK perangkat fisik; Expo Go dan web tidak mendukung push remote.
 
-## Get a fresh project
+## Lokasi COD dan chat
 
-When you're ready, run:
+Saat memasang barang, penjual menulis usulan titik COD berupa area umum yang ramai di kampus, bukan alamat rumah. Pembeli dapat bertanya dari detail barang, lalu kedua pihak menyepakati titik dan waktu final lewat chat. Tombol lokasi di chat membagikan koordinat GPS saat ini satu kali setelah izin diberikan; koordinat hanya dapat dibaca oleh peserta percakapan.
+
+## Menjalankan aplikasi
 
 ```bash
-npm run reset-project
+npm ci
+npx expo start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Untuk preview browser:
 
-### Other setup steps
+```bash
+npx expo start --web
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Untuk membuat hasil web statis:
 
-## Learn more
+```bash
+npx expo export --platform web
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Salin `.env.example` menjadi `.env`, lalu isi URL HTTPS project Supabase dan publishable key. Jangan pernah memasukkan service-role key ke variabel `EXPO_PUBLIC_*`. Tabel `products` dan `wishlist`, kebijakan RLS, serta bucket Storage `product-images` harus sudah disiapkan pada project Supabase. Akun demo perlu dibuat di Supabase Auth secara terpisah.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### Mengaktifkan chat realtime dan push
 
-## Join the community
+1. Jalankan isi [`supabase/migrations/20261230130000_chat_and_push.sql`](./supabase/migrations/20261230130000_chat_and_push.sql) melalui Supabase SQL Editor. Query ini membuat tabel chat/push, RLS, bucket privat `chat-media`, dan konfigurasi Realtime.
+2. Hubungkan Supabase CLI ke project, lalu deploy Edge Function:
 
-Join our community of developers creating universal apps.
+   ```bash
+   supabase link --project-ref <project-ref>
+   supabase functions deploy chat-message-push
+   ```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+3. Pastikan kredensial push Android/iOS sudah disiapkan di EAS. Pengguna mendaftarkan perangkat dari Profil → Notifikasi. Jangan menaruh service-role key atau kredensial push di aplikasi.
+
+## Screenshot
+
+![Preview web KampusMarket](./docs/screenshots/kampusmarket-web.png)
+
+## Video demo
+
+Belum dipublikasikan. Video 30–90 detik perlu diunggah ke Instagram publik dan diberi tag `gitkarya.rajatransform.com`.
+
+## Rilis
+
+APK dan `web-dist.zip` akan tersedia setelah rilis GitHub dibuat:
+
+- [Unduh app.apk](https://github.com/ardhipnth/Mobile-K/releases/latest/download/app.apk)
+- [Unduh web-dist.zip](https://github.com/ardhipnth/Mobile-K/releases/latest/download/web-dist.zip)
+
+Profil EAS `preview` dikonfigurasi untuk APK internal. Build EAS dan pembuatan Release belum dijalankan.

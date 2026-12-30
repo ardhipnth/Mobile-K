@@ -1,130 +1,141 @@
 import { SUPABASE_KEY, SUPABASE_URL } from '@/constants/api';
+import { IS_ENV_VALID } from '@/constants/env';
 import { authFetch } from '@/services/apiClient';
 import { getAccessToken } from '@/utils/secureStore';
 
 const BUCKET = 'product-images';
-const UPLOAD_TIMEOUT_MS = 30000;
+const UPLOAD_TIMEOUT_MS = 30_000;
 
 export interface NewProductInput {
-    title: string;
-    price: number;
-    facultyName: string;
-    conditionDesc: string;
-    codLocation: string;
-    imageUrl: string;
-    sellerName: string;
+  title: string;
+  price: number;
+  facultyName: string;
+  conditionDesc: string;
+  codLocation: string;
+  imageUrl: string;
+  sellerName: string;
+  sellerId: string;
 }
 
-// ---- Decode base64 -> bytes (tanpa library tambahan) ----
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const LOOKUP = new Int16Array(128).fill(-1);
-for (let i = 0; i < B64.length; i++) {
-    LOOKUP[B64.charCodeAt(i)] = i;
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64_LOOKUP = new Int16Array(128).fill(-1);
+for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
+  BASE64_LOOKUP[BASE64_ALPHABET.charCodeAt(index)] = index;
 }
 
-function base64ToBytes(b64: string): Uint8Array {
-    const clean = b64.replace(/[^A-Za-z0-9+/]/g, '');
-    const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
-    let p = 0;
-    for (let i = 0; i < clean.length; i += 4) {
-        const c1 = LOOKUP[clean.charCodeAt(i)];
-        const c2 = LOOKUP[clean.charCodeAt(i + 1)];
-        const c3 = i + 2 < clean.length ? LOOKUP[clean.charCodeAt(i + 2)] : -1;
-        const c4 = i + 3 < clean.length ? LOOKUP[clean.charCodeAt(i + 3)] : -1;
-        bytes[p++] = (c1 << 2) | (c2 >> 4);
-        if (c3 !== -1) bytes[p++] = ((c2 & 15) << 4) | (c3 >> 2);
-        if (c4 !== -1) bytes[p++] = ((c3 & 3) << 6) | c4;
+function base64ToBytes(value: string): Uint8Array {
+  const normalized = value.replace(/[^A-Za-z0-9+/]/g, '');
+  const bytes = new Uint8Array(Math.floor((normalized.length * 3) / 4));
+  let position = 0;
+  for (let index = 0; index < normalized.length; index += 4) {
+    const first = BASE64_LOOKUP[normalized.charCodeAt(index)];
+    const second = BASE64_LOOKUP[normalized.charCodeAt(index + 1)];
+    const third =
+      index + 2 < normalized.length
+        ? BASE64_LOOKUP[normalized.charCodeAt(index + 2)]
+        : -1;
+    const fourth =
+      index + 3 < normalized.length
+        ? BASE64_LOOKUP[normalized.charCodeAt(index + 3)]
+        : -1;
+    if (first < 0 || second < 0) continue;
+    bytes[position++] = (first << 2) | (second >> 4);
+    if (third >= 0) bytes[position++] = ((second & 15) << 4) | (third >> 2);
+    if (fourth >= 0 && third >= 0) {
+      bytes[position++] = ((third & 3) << 6) | fourth;
     }
-    return bytes;
+  }
+  return bytes.subarray(0, position);
 }
 
-/**
- * Mengunggah foto ke Supabase Storage (bucket publik "product-images")
- * dan mengembalikan URL publiknya.
- */
 export async function uploadProductImage(
-    base64: string,
-    mimeType?: string | null,
+  base64: string,
+  mimeType?: string | null,
 ): Promise<string> {
-    const token = await getAccessToken();
-    if (!token) {
-        throw new Error('Sesi berakhir, silakan login lagi.');
-    }
+  if (!IS_ENV_VALID) {
+    throw new Error('Konfigurasi Supabase belum lengkap.');
+  }
+  const token = await getAccessToken();
+  if (!token || token.startsWith('local:')) {
+    throw new Error('Sesi Supabase tidak ditemukan. Silakan masuk kembali.');
+  }
+  if (!base64.trim()) {
+    throw new Error('Foto tidak terbaca. Coba pilih foto lain.');
+  }
+  const type =
+    mimeType && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+  const extension = type === 'image/png' ? 'png' : 'jpg';
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const bytes = base64ToBytes(base64);
+  if (!bytes.length) {
+    throw new Error('Foto tidak terbaca. Coba pilih foto lain.');
+  }
 
-    const type =
-        mimeType && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
-    const ext = type === 'image/png' ? 'png' : 'jpg';
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-
-    const bytes = base64ToBytes(base64);
-    if (bytes.length === 0) {
-        throw new Error('Foto tidak terbaca. Coba pilih foto lain.');
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
-
-    let response: Response;
-    try {
-        response = await fetch(
-            `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,
-            {
-                method: 'POST',
-                headers: {
-                    apikey: SUPABASE_KEY,
-                    Authorization: `Bearer ${token}`,
-                    'Content-Type': type,
-                },
-                body: bytes.buffer as any,
-                signal: controller.signal,
-            },
-        );
-    } catch {
-        throw new Error('Gagal mengunggah foto. Periksa koneksi internet lalu coba lagi.');
-    } finally {
-        clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-            throw new Error('Tidak punya izin mengunggah foto. Coba login ulang.');
-        }
-        throw new Error(`Gagal mengunggah foto (kode ${response.status}).`);
-    }
-
-    return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
-}
-
-/** Menyimpan barang baru ke tabel products (seller_id terisi otomatis oleh server). */
-export async function createProduct(input: NewProductInput): Promise<void> {
-    const response = await authFetch('/rest/v1/products', {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  const baseUrl = SUPABASE_URL.replace(/\/+$/, '');
+  let response: Response;
+  try {
+    response = await fetch(
+      `${baseUrl}/storage/v1/object/${BUCKET}/${path}`,
+      {
         method: 'POST',
-        body: JSON.stringify({
-            title: input.title.trim(),
-            price: input.price,
-            faculty_name: input.facultyName,
-            condition_desc: input.conditionDesc.trim(),
-            cod_location: input.codLocation.trim(),
-            image_url: input.imageUrl,
-            seller_name: input.sellerName,
-            is_nim_verified: false,
-        }),
-    });
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': type,
+        },
+        body: bytes.buffer as ArrayBuffer,
+        signal: controller.signal,
+      },
+    );
+  } catch {
+    throw new Error(
+      'Gagal mengunggah foto ke Supabase. Periksa koneksi lalu coba lagi.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 
-    if (!response.ok) {
-        throw new Error(`Gagal menyimpan barang (kode ${response.status}).`);
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        'Supabase menolak unggahan foto. Periksa kebijakan bucket product-images.',
+      );
     }
-    markProductsDirty();
+    throw new Error(`Gagal mengunggah foto (HTTP ${response.status}).`);
+  }
+
+  return `${baseUrl}/storage/v1/object/public/${BUCKET}/${path}`;
 }
-// Penanda sederhana: beranda hanya perlu memuat ulang daftar barang setelah ada barang baru.
+
+export async function createProduct(input: NewProductInput): Promise<void> {
+  await authFetch('/rest/v1/products', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: input.title.trim(),
+      price: input.price,
+      faculty_name: input.facultyName,
+      condition_desc: input.conditionDesc.trim(),
+      cod_location: input.codLocation.trim(),
+      image_url: input.imageUrl,
+      seller_name: input.sellerName,
+      seller_id: input.sellerId,
+      is_nim_verified: false,
+    }),
+  });
+  markProductsDirty();
+}
+
 let productsDirty = false;
 
 export function markProductsDirty(): void {
-    productsDirty = true;
+  productsDirty = true;
 }
 
 export function consumeProductsDirty(): boolean {
-    const value = productsDirty;
-    productsDirty = false;
-    return value;
+  const value = productsDirty;
+  productsDirty = false;
+  return value;
 }

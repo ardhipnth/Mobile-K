@@ -6,11 +6,11 @@
  *  - Jika belum login → arahkan ke /(auth)/login
  *  - Jika sudah login  → arahkan ke /(tabs)
  *
- * Selama sesi sedang dimuat dari AsyncStorage, tampilkan layar
+ * Selama sesi sedang dimuat dari SecureStore, tampilkan layar
  * loading sederhana agar tidak ada flash ke halaman yang salah.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -22,15 +22,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { type ErrorBoundaryProps, Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { IS_ENV_VALID, IS_PROD } from '@/constants/env';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import {
   UserProfileProvider,
   useUserProfile,
 } from '@/context/UserProfileContext';
-import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
-import { registerForPush, saveTokenToServer } from '@/services/notificationService';
 import { useAppTheme } from '@/utils/appTheme';
+import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
 
 // ─── Guard: Redirect berdasarkan status autentikasi ───────────────────────────
 
@@ -40,10 +38,6 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const { colors } = useAppTheme();
   const router = useRouter();
   const segments = useSegments();
-  const hasRegisteredPushRef = useRef(false);
-
-  useNotificationNavigation();
-
   useEffect(() => {
     // Tunggu sampai sesi selesai dimuat
     if (isLoading) return;
@@ -57,31 +51,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       // Sudah login tapi masih di halaman auth, arahkan ke Home
       router.replace('/(tabs)' as any);
     }
-  }, [isAuthenticated, isLoading, segments]);
-
-  // Daftarkan perangkat untuk push notification sekali per sesi terautentikasi
-  useEffect(() => {
-    if (isLoading) return;
-
-    if (!isAuthenticated) {
-      hasRegisteredPushRef.current = false;
-      return;
-    }
-
-    if (hasRegisteredPushRef.current) return;
-    hasRegisteredPushRef.current = true;
-
-    (async () => {
-      try {
-        const result = await registerForPush();
-        if (result.status === 'granted' && result.token) {
-          await saveTokenToServer(result.token);
-        }
-      } catch {
-        // Kegagalan pendaftaran otomatis tidak boleh mengganggu aplikasi
-      }
-    })();
-  }, [isAuthenticated, isLoading]);
+  }, [isAuthenticated, isLoading, router, segments]);
 
   // Tampilan loading saat sesi atau profil sedang dimuat agar tidak ada kedipan nilai lama
   if (isLoading || (isAuthenticated && !isHydrated)) {
@@ -112,6 +82,7 @@ const loadingStyles = StyleSheet.create({
 
 function ThemedStack() {
   const { colors } = useAppTheme();
+  useNotificationNavigation();
   return (
     <Stack
       screenOptions={{
@@ -199,24 +170,6 @@ const fallbackStyles = StyleSheet.create({
 // ─── Root Layout ──────────────────────────────────────────────────────────────
 
 export default function RootLayout() {
-  if (IS_PROD && !IS_ENV_VALID) {
-    return (
-      <SafeAreaProvider>
-        <SafeAreaView style={fallbackStyles.container}>
-          <Ionicons
-            name="settings-outline"
-            size={48}
-            color="#1D4ED8"
-            importantForAccessibility="no"
-          />
-          <Text style={fallbackStyles.title} accessibilityRole="alert">
-            Konfigurasi aplikasi tidak lengkap
-          </Text>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    );
-  }
-
   return (
     <SafeAreaProvider>
       <AuthProvider>

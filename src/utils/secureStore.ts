@@ -14,6 +14,8 @@ export const SECURE_STORAGE_KEYS = {
   SESSION_TOKEN: 'km_session_token',
   /** Access token Supabase JWT — disimpan terenkripsi via SecureStore */
   ACCESS_TOKEN: 'access_token',
+  /** Refresh token Supabase — dipakai memperpanjang sesi yang kedaluwarsa */
+  REFRESH_TOKEN: 'refresh_token',
   /** Data profil pengguna (id, name, email, nim) — disimpan terenkripsi */
   USER_DATA: 'km_user_data',
 } as const;
@@ -24,6 +26,7 @@ export interface StoredUser {
   name: string;
   email: string;
   nim: string;
+  isNIMVerified?: boolean;
 }
 
 
@@ -121,6 +124,18 @@ export async function getAccessToken(): Promise<string | null> {
 /** Menghapus Supabase JWT access token saat logout (deleteItemAsync) */
 export async function deleteAccessToken(): Promise<void> {
   return deleteSecureItem(SECURE_STORAGE_KEYS.ACCESS_TOKEN);
+}
+
+export async function saveRefreshToken(token: string): Promise<void> {
+  return setSecureItem(SECURE_STORAGE_KEYS.REFRESH_TOKEN, token);
+}
+
+export async function getRefreshToken(): Promise<string | null> {
+  return getSecureItem(SECURE_STORAGE_KEYS.REFRESH_TOKEN);
+}
+
+export async function deleteRefreshToken(): Promise<void> {
+  return deleteSecureItem(SECURE_STORAGE_KEYS.REFRESH_TOKEN);
 }
 
 // ─── User Data (Profil) ───────────────────────────────────────────────────────

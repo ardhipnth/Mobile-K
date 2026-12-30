@@ -1,53 +1,10 @@
-/**
- * notificationService.ts — Layanan Push Notification KampusMarket
- *
- * Menyediakan:
- *  - Handler foreground    : setNotificationHandler agar banner, daftar, dan suara tetap tampil
- *  - isPushSupported()     : mengecek dukungan perangkat fisik & build (bukan Expo Go)
- *  - registerForPush()     : buat channel Android → cek/minta izin → ambil Expo Push Token
- *  - saveTokenToServer()   : simpan/upsert token ke tabel Supabase `push_tokens` via authFetch
- *
- * PENTING:
- *  - Jangan pernah mencetak Expo Push Token atau access token ke console.
- *  - user_id tidak dikirim dari aplikasi; Supabase mengisinya otomatis via auth/RLS.
- */
-
-import Constants from 'expo-constants';
+import Constants, { AppOwnership } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { authFetch } from '@/services/apiClient';
-import { ApiError } from '@/utils/apiError';
-
-// ─── Konfigurasi Foreground Notification Handler ────────────────────────────────
-
-/**
- * Mengatur agar notifikasi tetap tampil saat aplikasi sedang terbuka (foreground),
- * baik sebagai banner, di daftar notifikasi, maupun memainkan suara.
- * Dilewati di Expo Go (storeClient) dan web, serta dibungkus try/catch agar
- * tidak crash jika modul native tidak tersedia.
- */
-if (
-  Platform.OS !== 'web' &&
-  Constants.executionEnvironment !== 'storeClient' &&
-  typeof Notifications.setNotificationHandler === 'function'
-) {
-  try {
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
-    });
-  } catch {
-    // Abaikan jika native notification handler gagal dipasang di lingkungan terbatas
-  }
-}
-
-// ─── Tipe Data ────────────────────────────────────────────────────────────────
+import { getSupabaseClient } from '@/services/supabaseClient';
 
 export interface PushSupportResult {
   supported: boolean;
@@ -66,144 +23,101 @@ export interface RegisterPushResult {
   reason?: string;
 }
 
-// ─── 1. Cek Dukungan Perangkat & Lingkungan ───────────────────────────────────
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
-/**
- * Memeriksa apakah perangkat dan lingkungan runtime mendukung push notification.
- * Mengembalikan `supported: false` beserta alasan Bahasa Indonesia bila:
- *  - Aplikasi berjalan di Expo Go (`Constants.executionEnvironment === 'storeClient'`)
- *  - Aplikasi berjalan di emulator/simulator (`!Device.isDevice`)
- *  - Aplikasi berjalan di peramban web (`Platform.OS === 'web'`)
- */
+function getProjectId(): string | undefined {
+  return Constants.expoConfig?.extra?.eas?.projectId;
+}
+
 export function isPushSupported(): PushSupportResult {
-  if (Constants.executionEnvironment === 'storeClient') {
-    return {
-      supported: false,
-      reason:
-        'Push notification tidak didukung di Expo Go. Gunakan development build atau versi aplikasi rilis.',
-    };
-  }
-
   if (Platform.OS === 'web') {
     return {
       supported: false,
-      reason:
-        'Push notification hanya tersedia pada perangkat Android dan iOS, bukan di peramban web.',
+      reason: 'Push notification memerlukan aplikasi Android atau iOS.',
     };
   }
-
   if (!Device.isDevice) {
     return {
       supported: false,
-      reason:
-        'Push notification memerlukan perangkat fisik Android atau iOS dan tidak berjalan di emulator/simulator.',
+      reason: 'Push notification harus diuji di perangkat fisik.',
     };
   }
-
+  if (Constants.appOwnership === AppOwnership.Expo) {
+    return {
+      supported: false,
+      reason:
+        'Expo Go tidak mendukung push remote. Jalankan development build atau APK KampusMarket.',
+    };
+  }
+  if (!getProjectId()) {
+    return {
+      supported: false,
+      reason: 'EAS project ID belum dikonfigurasi untuk push notification.',
+    };
+  }
   return { supported: true };
 }
 
-// ─── 2. Registrasi Push & Ambil Expo Push Token ───────────────────────────────
-
-/**
- * Menjalankan alur registrasi push notification:
- *  (a) Di Android: membuat notification channel `'default'` SEBELUM meminta izin.
- *  (b) Memeriksa izin saat ini via `getPermissionsAsync()`, lalu meminta lewat
- *      `requestPermissionsAsync()` bila belum diizinkan.
- *  (c) Mengambil Expo Push Token via `getExpoPushTokenAsync({ projectId })`.
- */
 export async function registerForPush(): Promise<RegisterPushResult> {
   const support = isPushSupported();
   if (!support.supported) {
-    return {
-      status: 'unsupported',
-      reason: support.reason,
-    };
+    return { status: 'unsupported', reason: support.reason };
   }
 
-  // (a) Di Android, buat channel 'default' sebelum meminta izin (wajib Android 13+)
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Notifikasi KampusMarket',
-      importance: Notifications.AndroidImportance.MAX,
+    await Notifications.setNotificationChannelAsync('messages', {
+      name: 'Pesan KampusMarket',
+      importance: AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#1D4ED8',
+      lightColor: '#2563EB',
     });
   }
 
-  // (b) Cek izin saat ini, minta bila belum diberikan
-  const existingPermission = await Notifications.getPermissionsAsync();
-  let finalPermission = existingPermission;
-
-  if (!existingPermission.granted && existingPermission.status !== 'granted') {
-    finalPermission = await Notifications.requestPermissionsAsync();
+  let permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    permission = await Notifications.requestPermissionsAsync();
   }
-
-  if (!finalPermission.granted && finalPermission.status !== 'granted') {
-    if (finalPermission.canAskAgain === false) {
-      return {
-        status: 'blocked',
-        reason:
-          'Izin notifikasi diblokir oleh sistem. Buka Pengaturan perangkat untuk mengaktifkan notifikasi.',
-      };
-    }
-
+  if (!permission.granted) {
     return {
-      status: 'denied',
-      reason:
-        'Izin notifikasi ditolak. Aktifkan izin notifikasi agar Anda dapat menerima info pesanan dan pesan baru.',
+      status: permission.canAskAgain ? 'denied' : 'blocked',
+      reason: permission.canAskAgain
+        ? 'Izin notifikasi belum diberikan.'
+        : 'Izin notifikasi diblokir. Aktifkan melalui Pengaturan perangkat.',
     };
   }
 
-  // (c) Ambil Expo Push Token memakai EAS projectId dari app config
-  const projectId =
-    Constants.expoConfig?.extra?.eas?.projectId ??
-    Constants.easConfig?.projectId;
-
-  if (!projectId) {
-    throw new Error(
-      'EAS projectId tidak ditemukan. Pastikan konfigurasi extra.eas.projectId tersedia.'
-    );
-  }
-
-  const tokenResult = await Notifications.getExpoPushTokenAsync({ projectId });
-
-  return {
-    status: 'granted',
-    token: tokenResult.data,
-  };
+  const pushToken = await Notifications.getExpoPushTokenAsync({
+    projectId: getProjectId(),
+  });
+  return { status: 'granted', token: pushToken.data };
 }
 
-// ─── 3. Simpan Token ke Supabase ──────────────────────────────────────────────
-
-/**
- * Menyimpan atau memperbarui Expo Push Token pengguna ke tabel Supabase `push_tokens`.
- * Mengirim ke POST `/rest/v1/push_tokens?on_conflict=user_id,token` via `authFetch`.
- *
- * Catatan: `user_id` tidak dikirim karena diisi otomatis oleh Supabase/RLS.
- * Jangan pernah mencetak token ke console.
- */
-export async function saveTokenToServer(token: string): Promise<void> {
-  const response = await authFetch(
-    '/rest/v1/push_tokens?on_conflict=user_id,token',
-    {
-      method: 'POST',
-      headers: {
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify({
+export async function saveTokenToServer(
+  userId: string,
+  token: string,
+): Promise<void> {
+  if (!userId || !token) {
+    throw new Error('Akun dan token perangkat dibutuhkan untuk pendaftaran push.');
+  }
+  const { error } = await getSupabaseClient()
+    .from('push_tokens')
+    .upsert(
+      {
+        user_id: userId,
         token,
         platform: Platform.OS,
-        device_name: Device.modelName,
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new ApiError(
-      'http',
-      `Gagal menyimpan token notifikasi ke server (kode ${response.status}).`,
-      response.status
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,token' },
     );
-  }
+  if (error) throw new Error(error.message);
 }

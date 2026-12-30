@@ -1,35 +1,4 @@
-/**
- * AuthContext — Manajemen state autentikasi KampusMarket
- *
- * Arsitektur Penyimpanan (Sprint 03+):
- *  1. expo-secure-store (Hardware-backed Encrypted Storage: iOS Keychain / Android KeyStore):
- *     - Menyimpan Supabase JWT access_token dengan key "access_token".
- *     - Menyimpan data profil user (JSON) dengan key "km_user_data".
- *     - saveAccessToken  → dipanggil saat login & register berhasil.
- *     - getAccessToken   → dipanggil saat aplikasi dibuka untuk memulihkan sesi.
- *     - deleteAccessToken→ dipanggil saat pengguna logout.
- *     - saveUserData     → dipanggil saat login & register berhasil.
- *     - getUserData      → dipanggil saat memulihkan sesi agar nama/email tampil.
- *     - deleteUserData   → dipanggil saat logout.
- *
- *  Apa yang TIDAK disimpan:
- *  - Tidak ada password atau secret apapun selain JWT dari server.
- *  - Token TIDAK pernah dicetak ke console.
- *
- * Alur Login:
- *  Form → validate() → authService.login() → Supabase REST API
- *  → access_token → saveAccessToken + saveUserData (SecureStore)
- *  → setState(isAuthenticated: true)
- *
- * Alur Restore Session:
- *  App dibuka → getAccessToken + getUserData (SecureStore)
- *  → token ada → setState(isAuthenticated: true, user: <data tersimpan>)
- *  → token tidak ada → setState(isAuthenticated: false, isLoading: false)
- *
- * Penanganan 401:
- *  apiClient mendapat 401 → notifyUnauthorized() → logout() otomatis
- *  → Alert "Sesi berakhir, silakan login lagi" → navigasi ke halaman login
- */
+/** Authentication state backed by Supabase Auth and SecureStore. */
 
 import { onUnauthorized } from '@/services/apiClient';
 import type { AuthUser } from '@/services/authService';
@@ -38,21 +7,21 @@ import {
   deleteAccessToken,
   deleteUserData,
   getAccessToken,
+  getRefreshToken,
   getUserData,
   saveAccessToken,
+  saveRefreshToken,
   saveUserData,
+  deleteRefreshToken,
 } from '@/utils/secureStore';
-import { useRouter } from 'expo-router';
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import { Alert } from 'react-native';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -61,6 +30,7 @@ export interface User {
   name: string;
   nim: string;
   email: string;
+  isNIMVerified: boolean;
 }
 
 export interface AuthState {
@@ -108,16 +78,8 @@ function mapAuthUser(authUser: AuthUser): User {
     name: authUser.name,
     email: authUser.email,
     nim: authUser.nim,
+    isNIMVerified: authUser.isNIMVerified,
   };
-}
-
-// Referensi global ke fungsi navigasi, di-set dari dalam AuthProvider
-// setelah router tersedia. Dipakai oleh handler 401 yang terpicu dari
-// luar render cycle React (via onUnauthorized callback).
-let _navigateToLogin: (() => void) | null = null;
-
-export function setNavigateToLoginRef(fn: () => void): void {
-  _navigateToLogin = fn;
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -132,48 +94,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isAuthenticated: false,
   });
 
-  const router = useRouter();
-
-  // Simpan referensi router agar selalu segar di dalam closures.
-  const routerRef = useRef(router);
-  useEffect(() => {
-    routerRef.current = router;
-  });
-
-  // Daftarkan fungsi navigasi ke login ke referensi global saat mount.
-  useEffect(() => {
-    setNavigateToLoginRef(() => {
-      routerRef.current.replace('/(auth)/login' as any);
-    });
-    return () => {
-      _navigateToLogin = null;
-    };
-  }, []);
-
-  // ─── Restore Session saat Aplikasi Dibuka ──────────────────────────────────
-  //
-  // Membaca token DAN data user dari SecureStore sehingga nama & email
-  // langsung tersedia tanpa round-trip ke server.
-  // Token divalidasi server saat request pertama yang memerlukan otorisasi.
+  // Restore the Supabase access token and its cached profile.
   useEffect(() => {
     let isMounted = true;
 
     async function restoreSession() {
       try {
-        // Baca JWT dari iOS Keychain / Android KeyStore
-        const token = await getAccessToken();
+        let token = await getAccessToken();
+        let stored = await getUserData();
 
-        if (token && isMounted) {
-          // Baca data user yang disimpan saat login sebelumnya
-          const stored = await getUserData();
+        if ((!token || token.startsWith('local:')) && isMounted) {
+          const refreshToken = await getRefreshToken();
+          if (refreshToken) {
+            const refreshed = await authService.refreshSession(refreshToken);
+            token = refreshed.accessToken;
+            await saveAccessToken(token);
+            if (refreshed.refreshToken) {
+              await saveRefreshToken(refreshed.refreshToken);
+            }
+            stored = mapAuthUser(refreshed.user);
+            await saveUserData(stored);
+          }
+        }
+
+        if (token && !token.startsWith('local:') && isMounted) {
           setState({
             user: stored
-              ? {
-                id: stored.id,
-                name: stored.name,
-                email: stored.email,
-                nim: stored.nim,
-              }
+              ? mapAuthUser({
+                  ...stored,
+                  isNIMVerified: stored.isNIMVerified ?? false,
+                })
               : null,
             token,
             isLoading: false,
@@ -207,25 +157,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ─── Login ─────────────────────────────────────────────────────────────────
   const login = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
-      // 1. Validasi input lokal sebelum request dikirim
+      // Validate before sending credentials to Supabase.
       const validationError = authService.validateLoginInput(email, password);
       if (validationError) {
         return { success: false, error: validationError.message };
       }
 
       try {
-        // 2. POST ke Supabase Auth REST API
         const payload = await authService.login(email, password);
-
-        // 3. Simpan JWT ke SecureStore (setItemAsync)
         await saveAccessToken(payload.accessToken);
+        if (payload.refreshToken) {
+          await saveRefreshToken(payload.refreshToken);
+        } else {
+          await deleteRefreshToken();
+        }
 
         const user = mapAuthUser(payload.user);
-
-        // 4. Simpan data user ke SecureStore agar tetap tersedia setelah restart
         await saveUserData(user);
-
-        // 5. Update state
         setState({
           user,
           token: payload.accessToken,
@@ -250,7 +198,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (params: RegisterParams): Promise<RegisterResult> => {
       const { name, nim, email, password } = params;
 
-      // 1. Validasi input lokal sebelum request dikirim
+      // Validate before sending registration details to Supabase.
       const validationError = authService.validateRegisterInput(
         name,
         nim,
@@ -263,18 +211,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        // 2. POST signup ke Supabase, lalu authService otomatis login()
         const payload = await authService.register(name, nim, email, password);
-
-        // 3. Simpan JWT ke SecureStore (setItemAsync)
         await saveAccessToken(payload.accessToken);
+        if (payload.refreshToken) {
+          await saveRefreshToken(payload.refreshToken);
+        } else {
+          await deleteRefreshToken();
+        }
 
         const user = mapAuthUser(payload.user);
-
-        // 4. Simpan data user ke SecureStore agar tetap tersedia setelah restart
         await saveUserData(user);
 
-        // 5. Update state
         setState({
           user,
           token: payload.accessToken,
@@ -297,8 +244,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ─── Logout ────────────────────────────────────────────────────────────────
   const logout = useCallback(async () => {
     try {
-      // Hapus JWT dari iOS Keychain / Android KeyStore
       await deleteAccessToken();
+      await deleteRefreshToken();
       // Hapus data profil user dari SecureStore
       await deleteUserData();
     } catch (error) {
@@ -315,30 +262,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // ─── Tangani Sesi Berakhir (401 dari apiClient) ─────────────────────────────
-  //
-  // Ketika apiClient mendapat respon 401 (token kedaluwarsa/tidak valid),
-  // logout() otomatis dipanggil, lalu ditampilkan Alert kepada user,
-  // dan setelah OK ditekan navigasi ke halaman login dilakukan.
-  useEffect(() => {
-    const unsubscribe = onUnauthorized(async () => {
-      await logout();
-      Alert.alert(
-        'Sesi Berakhir',
-        'Sesi berakhir, silakan login lagi.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              _navigateToLogin?.();
-            },
-          },
-        ],
-        { cancelable: false },
-      );
-    });
-    return unsubscribe;
-  }, [logout]);
+  useEffect(
+    () =>
+      onUnauthorized(() => {
+        setState({
+          user: null,
+          token: null,
+          isLoading: false,
+          isAuthenticated: false,
+        });
+      }),
+    [],
+  );
 
   // Dihafal supaya konsumen Context hanya dirender ulang saat isinya benar-benar berubah
   const authValue = useMemo(

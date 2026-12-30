@@ -16,10 +16,11 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -48,10 +49,6 @@ export default function ProfileScreen() {
   const [nameInput, setNameInput] = useState(displayName);
   const [nameError, setNameError] = useState<string | null>(null);
   const [nameSavedMessage, setNameSavedMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    setNameInput(displayName);
-  }, [displayName]);
 
   // Ambil inisial nama tampilan (maks 2 huruf) untuk avatar
   const initials = displayName
@@ -83,6 +80,34 @@ export default function ProfileScreen() {
 
   // ── Handler Logout ─────────────────────────────────────────────────────────
   const handleLogout = () => {
+    const logoutAndReturn = async () => {
+      setIsLoggingOut(true);
+      try {
+        await logout();
+        router.replace('/(auth)/login' as any);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Silakan coba lagi.';
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.alert(`Gagal keluar: ${message}`);
+        } else {
+          Alert.alert('Gagal keluar', message);
+        }
+      } finally {
+        setIsLoggingOut(false);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (
+        typeof window !== 'undefined' &&
+        window.confirm('Apakah kamu yakin ingin keluar dari KampusMarket?')
+      ) {
+        void logoutAndReturn();
+      }
+      return;
+    }
+
     Alert.alert(
       'Keluar Akun',
       'Apakah kamu yakin ingin keluar dari KampusMarket?',
@@ -91,15 +116,7 @@ export default function ProfileScreen() {
         {
           text: 'Keluar',
           style: 'destructive',
-          onPress: async () => {
-            setIsLoggingOut(true);
-            try {
-              await logout();
-              router.replace('/(auth)/login' as any);
-            } finally {
-              setIsLoggingOut(false);
-            }
-          },
+          onPress: () => void logoutAndReturn(),
         },
       ]
     );
@@ -110,20 +127,8 @@ export default function ProfileScreen() {
     router.push('/settings' as any);
   };
 
-  const handleSensorPress = () => {
-    router.push('/(tabs)/sensor' as any);
-  };
-
   const handleWishlistPress = () => {
     router.push('/wishlist' as any);
-  };
-
-  const handleLocationPress = () => {
-    router.push('/lokasi' as any);
-  };
-
-  const handleNotificationsPress = () => {
-    router.push('/notifikasi' as any);
   };
 
   // ── Handler Tab Navigasi ───────────────────────────────────────────────────
@@ -131,8 +136,10 @@ export default function ProfileScreen() {
     setCurrentTab(tab);
     if (tab === 'beranda') {
       router.replace('/(tabs)' as any);
-    } else if (tab !== 'profil') {
-      Alert.alert('Navigasi', `Membuka tab ${tab.toUpperCase()}`);
+    } else if (tab === 'jual') {
+      router.push('/jual' as any);
+    } else if (tab === 'chat') {
+      router.push('/chat' as any);
     }
   };
 
@@ -220,7 +227,7 @@ export default function ProfileScreen() {
               {user?.email ?? 'email@kampus.ac.id'}
             </Text>
 
-            {/* Badge NIM Terverifikasi */}
+            {/* Status NIM hanya berubah setelah verifikasi institusi nyata. */}
             <View
               style={[
                 styles.nimBadge,
@@ -231,9 +238,9 @@ export default function ProfileScreen() {
               ]}
               accessibilityRole="text"
               accessibilityLabel={
-                user?.nim
+                user?.isNIMVerified
                   ? `NIM terverifikasi: ${user.nim}`
-                  : 'Mahasiswa Aktif Terverifikasi'
+                  : 'NIM belum diverifikasi oleh institusi'
               }
             >
               <Ionicons
@@ -246,9 +253,9 @@ export default function ProfileScreen() {
                 style={[styles.nimBadgeText, { color: colors.accentText }]}
                 importantForAccessibility="no"
               >
-                {user?.nim
+                {user?.isNIMVerified
                   ? `NIM ${user.nim} · Terverifikasi`
-                  : 'Mahasiswa Aktif · Terverifikasi'}
+                  : 'NIM belum diverifikasi'}
               </Text>
             </View>
           </View>
@@ -506,51 +513,6 @@ export default function ProfileScreen() {
               />
             </Pressable>
 
-            {/* Tombol Sensor Gerak */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.featureRow,
-                { borderTopColor: colors.border },
-                pressed && { backgroundColor: colors.surfaceMuted },
-              ]}
-              onPress={handleSensorPress}
-              accessibilityRole="button"
-              accessibilityLabel="Sensor Gerak, buka halaman pembaca accelerometer"
-              accessibilityHint="Navigasi ke halaman yang menampilkan data accelerometer perangkat secara real-time"
-            >
-              <View
-                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
-                importantForAccessibility="no"
-              >
-                <Ionicons
-                  name="phone-portrait-outline"
-                  size={18}
-                  color={colors.accentText}
-                  importantForAccessibility="no"
-                />
-              </View>
-              <View style={styles.featureContent}>
-                <Text
-                  style={[styles.featureLabel, { color: colors.textPrimary }]}
-                  importantForAccessibility="no"
-                >
-                  Sensor Gerak
-                </Text>
-                <Text
-                  style={[styles.featureDesc, { color: colors.textMuted }]}
-                  importantForAccessibility="no"
-                >
-                  Baca data accelerometer perangkat
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.textMuted}
-                importantForAccessibility="no"
-              />
-            </Pressable>
-
             {/* Tombol Wishlist Saya */}
             <Pressable
               style={({ pressed }) => [
@@ -596,95 +558,6 @@ export default function ProfileScreen() {
               />
             </Pressable>
 
-            {/* Tombol Lokasi Saya */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.featureRow,
-                { borderTopColor: colors.border },
-                pressed && { backgroundColor: colors.surfaceMuted },
-              ]}
-              onPress={handleLocationPress}
-              accessibilityRole="button"
-              accessibilityLabel="Lokasi Saya, buka halaman pengambilan lokasi GPS"
-              accessibilityHint="Navigasi ke halaman untuk melihat posisi dan koordinat area kampus"
-            >
-              <View
-                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
-                importantForAccessibility="no"
-              >
-                <Ionicons
-                  name="location-outline"
-                  size={18}
-                  color={colors.accentText}
-                  importantForAccessibility="no"
-                />
-              </View>
-              <View style={styles.featureContent}>
-                <Text
-                  style={[styles.featureLabel, { color: colors.textPrimary }]}
-                  importantForAccessibility="no"
-                >
-                  Lokasi Saya
-                </Text>
-                <Text
-                  style={[styles.featureDesc, { color: colors.textMuted }]}
-                  importantForAccessibility="no"
-                >
-                  Cek koordinat GPS dan area kampus
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.textMuted}
-                importantForAccessibility="no"
-              />
-            </Pressable>
-
-            {/* Tombol Notifikasi */}
-            <Pressable
-              style={({ pressed }) => [
-                styles.featureRow,
-                { borderTopColor: colors.border },
-                pressed && { backgroundColor: colors.surfaceMuted },
-              ]}
-              onPress={handleNotificationsPress}
-              accessibilityRole="button"
-              accessibilityLabel="Notifikasi, buka halaman pendaftaran push notification"
-              accessibilityHint="Navigasi ke halaman untuk mendaftarkan perangkat dan melihat status notifikasi"
-            >
-              <View
-                style={[styles.featureIconWrapper, { backgroundColor: colors.accentSoft }]}
-                importantForAccessibility="no"
-              >
-                <Ionicons
-                  name="notifications-outline"
-                  size={18}
-                  color={colors.accentText}
-                  importantForAccessibility="no"
-                />
-              </View>
-              <View style={styles.featureContent}>
-                <Text
-                  style={[styles.featureLabel, { color: colors.textPrimary }]}
-                  importantForAccessibility="no"
-                >
-                  Notifikasi
-                </Text>
-                <Text
-                  style={[styles.featureDesc, { color: colors.textMuted }]}
-                  importantForAccessibility="no"
-                >
-                  Atur dan daftarkan push notification perangkat
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.textMuted}
-                importantForAccessibility="no"
-              />
-            </Pressable>
           </View>
 
           {/* ── Tombol Logout ──────────────────────────────────────────────── */}

@@ -1,0 +1,2 @@
+[functions.chat-message-push]
+verify_jwt = true

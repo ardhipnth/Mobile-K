@@ -85,13 +85,22 @@ const ProductCardBase: React.FC<ProductCardProps> = ({
         style={[styles.imageWrapper, { backgroundColor: colors.surfaceMuted }]}
         importantForAccessibility="no"
       >
-        <Image
-          source={{ uri: product.imageUrl }}
-          style={styles.productImage}
-          resizeMode="cover"
-          importantForAccessibility="no"
-          accessibilityElementsHidden
-        />
+        {product.imageUrl ? (
+          <Image
+            source={{ uri: product.imageUrl }}
+            style={styles.productImage}
+            resizeMode="cover"
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+          />
+        ) : (
+          <View style={styles.imagePlaceholder} importantForAccessibility="no">
+            <Ionicons name="cube-outline" size={38} color={colors.accentText} />
+            <Text style={[styles.imagePlaceholderText, { color: colors.textSecondary }]}>
+              Foto demo
+            </Text>
+          </View>
+        )}
         {/* Badge Kondisi */}
         <View style={styles.conditionBadge} importantForAccessibility="no">
           <Text style={styles.conditionText} importantForAccessibility="no">
@@ -104,6 +113,7 @@ const ProductCardBase: React.FC<ProductCardProps> = ({
           <Pressable
             style={({ pressed }) => [
               styles.heartButton,
+              { backgroundColor: 'rgba(255, 255, 255, 0.94)' },
               pressed && styles.heartButtonPressed,
             ]}
             onPress={(e) => {
@@ -124,7 +134,7 @@ const ProductCardBase: React.FC<ProductCardProps> = ({
             <Ionicons
               name={isWishlisted ? 'heart' : 'heart-outline'}
               size={20}
-              color={isWishlisted ? '#E11D48' : '#FFFFFF'}
+              color={isWishlisted ? '#E11D48' : '#475569'}
               importantForAccessibility="no"
             />
           </Pressable>
@@ -133,6 +143,23 @@ const ProductCardBase: React.FC<ProductCardProps> = ({
 
       {/* Informasi Produk — semua teks diabaikan karena label sudah lengkap di Pressable */}
       <View style={styles.contentContainer} importantForAccessibility="no">
+        {/* Harga */}
+        <Text
+          style={[styles.priceText, { color: colors.accentText }]}
+          importantForAccessibility="no"
+        >
+          {formattedPrice}
+        </Text>
+
+        {/* Judul Barang */}
+        <Text
+          style={[styles.titleText, { color: colors.textPrimary }]}
+          numberOfLines={2}
+          importantForAccessibility="no"
+        >
+          {product.title}
+        </Text>
+
         {/* Fakultas Badge */}
         <View
           style={[styles.facultyBadge, { backgroundColor: colors.accentSoft }]}
@@ -146,23 +173,6 @@ const ProductCardBase: React.FC<ProductCardProps> = ({
             {product.faculty}
           </Text>
         </View>
-
-        {/* Judul Barang */}
-        <Text
-          style={[styles.titleText, { color: colors.textPrimary }]}
-          numberOfLines={2}
-          importantForAccessibility="no"
-        >
-          {product.title}
-        </Text>
-
-        {/* Harga */}
-        <Text
-          style={[styles.priceText, { color: isDark ? '#5EEAD4' : '#0D9488' }]}
-          importantForAccessibility="no"
-        >
-          {formattedPrice}
-        </Text>
 
         {/* Lokasi COD di Kampus */}
         <View style={styles.metaRow} importantForAccessibility="no">
@@ -228,11 +238,11 @@ const styles = StyleSheet.create({
   cardContainer: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     overflow: 'hidden',
-    minHeight: 270,
+    minHeight: 260,
     minWidth: 44, // Memenuhi kriteria minimum ukuran tap aksesibilitas
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
@@ -246,7 +256,7 @@ const styles = StyleSheet.create({
   },
   imageWrapper: {
     width: '100%',
-    aspectRatio: 4 / 3,
+    aspectRatio: 1.65,
     backgroundColor: '#F1F5F9',
     position: 'relative',
   },
@@ -254,11 +264,21 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  imagePlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  imagePlaceholderText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
   conditionBadge: {
     position: 'absolute',
     top: 8,
-    right: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    left: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -266,19 +286,18 @@ const styles = StyleSheet.create({
   conditionText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#0F172A',
   },
   // Tombol hati wishlist — tap target minimal 44x44 sesuai pedoman aksesibilitas
   heartButton: {
     position: 'absolute',
-    bottom: 8,
+    top: 6,
     right: 8,
     minWidth: 44,
     minHeight: 44,
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -288,8 +307,9 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     flex: 1,
-    padding: 10,
+    padding: 11,
     justifyContent: 'space-between',
+    gap: 4,
   },
   facultyBadge: {
     alignSelf: 'flex-start',
@@ -297,7 +317,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
-    marginBottom: 5,
+    marginBottom: 1,
   },
   facultyBadgeText: {
     fontSize: 10,
@@ -307,23 +327,22 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   titleText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#0F172A', // Kontras tinggi WCAG AAA
     lineHeight: 18,
-    marginBottom: 4,
+    marginBottom: 1,
     minHeight: 36,
   },
   priceText: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#0D9488', // Warna teal kontras dan modern
-    marginBottom: 6,
+    color: '#2563EB',
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
+    marginTop: 2,
     gap: 4,
   },
   locationText: {

@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/utils/appTheme';
 
-export type TabKey = 'beranda' | 'kategori' | 'jual' | 'chat' | 'profil';
+export type TabKey = 'beranda' | 'jual' | 'chat' | 'profil';
 
 interface BottomNavProps {
   activeTab?: TabKey;
@@ -53,32 +53,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         </Text>
       </Pressable>
 
-      {/* 2. Kategori */}
-      <Pressable
-        style={styles.tabItem}
-        onPress={() => onTabPress?.('kategori')}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: activeTab === 'kategori' }}
-        accessibilityLabel="Tab Kategori"
-        accessibilityHint="Buka daftar kategori per fakultas"
-      >
-        <Ionicons
-          name={activeTab === 'kategori' ? 'grid' : 'grid-outline'}
-          size={22}
-          color={activeTab === 'kategori' ? colors.accentText : colors.textMuted}
-        />
-        <Text
-          style={[
-            styles.tabLabel,
-            { color: colors.textMuted },
-            activeTab === 'kategori' && [styles.tabLabelActive, { color: colors.accentText }],
-          ]}
-        >
-          Kategori
-        </Text>
-      </Pressable>
-
-      {/* 3. Jual (Center Prominent Button) */}
+      {/* Jual (Center Prominent Button) */}
       <Pressable
         style={styles.tabItemSell}
         onPress={() => onTabPress?.('jual')}
@@ -94,27 +69,31 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         >
           <Ionicons name="add" size={26} color="#FFFFFF" />
         </View>
-        <Text style={[styles.sellLabel, { color: colors.accentText }]}>Jual</Text>
+        <Text
+          style={[
+            styles.sellLabel,
+            { color: activeTab === 'jual' ? colors.accentText : colors.textMuted },
+          ]}
+        >
+          Jual
+        </Text>
       </Pressable>
 
-      {/* 4. Chat */}
+      {/* Chat */}
       <Pressable
         style={styles.tabItem}
         onPress={() => onTabPress?.('chat')}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === 'chat' }}
-        accessibilityLabel="Tab Chat, ada pesan belum dibaca"
+        accessibilityLabel="Tab Chat"
         accessibilityHint="Buka pesan dan obrolan dengan mahasiswa lain"
       >
-        <View style={styles.iconWithBadge} importantForAccessibility="no">
-          <Ionicons
-            name={activeTab === 'chat' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
-            size={22}
-            color={activeTab === 'chat' ? colors.accentText : colors.textMuted}
-            importantForAccessibility="no"
-          />
-          <View style={styles.unreadDot} importantForAccessibility="no" />
-        </View>
+        <Ionicons
+          name={activeTab === 'chat' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+          size={22}
+          color={activeTab === 'chat' ? colors.accentText : colors.textMuted}
+          importantForAccessibility="no"
+        />
         <Text
           style={[
             styles.tabLabel,
@@ -127,7 +106,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         </Text>
       </Pressable>
 
-      {/* 5. Profil */}
+      {/* Profil */}
       <Pressable
         style={styles.tabItem}
         onPress={() => onTabPress?.('profil')}
@@ -158,76 +137,63 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 const styles = StyleSheet.create({
   navBar: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-around',
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    minHeight: 60,
+    paddingTop: 8,
+    paddingBottom: 6,
+    paddingHorizontal: 10,
+    minHeight: 68,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
     elevation: 8,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 52,
     minWidth: 44, // Minimum tap target
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   tabItemSell: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 52,
     minWidth: 44,
+    paddingVertical: 3,
   },
   sellButtonBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#0F766E', // Kontras tinggi, teal modern
+    width: 46,
+    height: 46,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -14,
-    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
     elevation: 4,
   },
   sellLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#0F766E',
-    marginTop: 2,
+    marginTop: 3,
   },
   tabLabel: {
     fontSize: 11,
     fontWeight: '500',
     color: '#64748B',
-    marginTop: 3,
+    marginTop: 2,
   },
   tabLabelActive: {
-    color: '#0F766E',
+    color: '#2563EB',
     fontWeight: '700',
-  },
-  iconWithBadge: {
-    position: 'relative',
-  },
-  unreadDot: {
-    position: 'absolute',
-    top: -2,
-    right: -4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#EF4444',
   },
 });
 
