@@ -24,7 +24,6 @@ export default function TabLayout() {
         name="sensor"
         options={{
           title: 'Sensor Gerak',
-          // Disembunyikan dari tab bar bawaan karena navigasi ditangani via Profil
           href: null,
         }}
       />

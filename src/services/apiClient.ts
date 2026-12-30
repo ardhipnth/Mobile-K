@@ -14,8 +14,17 @@
  * PENTING: Jangan pernah mencetak access token ke console!
  */
 
-import { SUPABASE_URL, SUPABASE_KEY } from '@/constants/api';
-import { getAccessToken, deleteAccessToken } from '@/utils/secureStore';
+import { SUPABASE_KEY, SUPABASE_URL } from '@/constants/api';
+import { IS_ENV_VALID } from '@/constants/env';
+import { refreshSession } from '@/services/authService';
+import {
+  deleteAccessToken,
+  deleteRefreshToken,
+  getAccessToken,
+  getRefreshToken,
+  saveAccessToken,
+  saveRefreshToken,
+} from '@/utils/secureStore';
 import { ApiError } from '@/utils/apiError';
 
 // ─── Event Listener Sesi Unauthorized (401) ──────────────────────────────────
@@ -39,7 +48,7 @@ export function onUnauthorized(listener: UnauthorizedListener): () => void {
  * Menjalankan seluruh listener yang terdaftar ketika request mendapatkan status 401.
  */
 export async function notifyUnauthorized(): Promise<void> {
-  const promises: Array<void | Promise<void>> = [];
+  const promises: (void | Promise<void>)[] = [];
   unauthorizedListeners.forEach((listener) => {
     try {
       promises.push(listener());
@@ -75,6 +84,107 @@ function httpErrorMessage(status: number): string {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 15_000;
+let refreshInFlight: Promise<string | null> | null = null;
+
+function getCustomHeaders(options?: RequestInit): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (!options?.headers) return headers;
+
+  if (typeof (options.headers as Headers).forEach === 'function') {
+    (options.headers as Headers).forEach((value, key) => {
+      headers[key] = value;
+    });
+  } else if (Array.isArray(options.headers)) {
+    options.headers.forEach(([key, value]) => {
+      headers[key] = value;
+    });
+  } else {
+    Object.assign(headers, options.headers as Record<string, string>);
+  }
+  return headers;
+}
+
+async function fetchWithToken(
+  url: string,
+  options: RequestInit | undefined,
+  token: string,
+): Promise<Response> {
+  const callerSignal = options?.signal;
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => timeoutController.abort();
+
+  if (callerSignal?.aborted) {
+    timeoutController.abort();
+  } else {
+    callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, REQUEST_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_KEY,
+        ...getCustomHeaders(options),
+        Authorization: `Bearer ${token}`,
+      },
+      signal: timeoutController.signal,
+    });
+  } catch (error) {
+    if (timedOut) {
+      throw new ApiError(
+        'network',
+        'Waktu permintaan habis. Periksa koneksi internet Anda dan coba lagi.',
+      );
+    }
+    if (callerSignal?.aborted) throw error;
+    throw new ApiError(
+      'network',
+      'Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi.',
+    );
+  } finally {
+    clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = await getRefreshToken();
+      if (!refreshToken) return null;
+
+      try {
+        const session = await refreshSession(refreshToken);
+        await saveAccessToken(session.accessToken);
+        if (session.refreshToken) {
+          await saveRefreshToken(session.refreshToken);
+        }
+        return session.accessToken;
+      } catch (error) {
+        if (error instanceof ApiError && error.kind === 'unauthorized') {
+          return null;
+        }
+        throw error;
+      }
+    })();
+  }
+
+  const request = refreshInFlight;
+  try {
+    return await request;
+  } finally {
+    if (refreshInFlight === request) refreshInFlight = null;
+  }
+}
+
 /**
  * Melakukan HTTP request terautentikasi ke Supabase REST API.
  * Mengambil token dari SecureStore (key "access_token") dan menyematkannya
@@ -101,6 +211,12 @@ export async function authFetch(
   path: string,
   options?: RequestInit
 ): Promise<Response> {
+  if (!IS_ENV_VALID) {
+    throw new Error(
+      'Konfigurasi Supabase belum lengkap. Periksa EXPO_PUBLIC_SUPABASE_URL dan EXPO_PUBLIC_SUPABASE_KEY.',
+    );
+  }
+
   // 1. Ambil token dari SecureStore (key "access_token")
   const token = await getAccessToken();
 
@@ -108,99 +224,32 @@ export async function authFetch(
   if (!token || !token.trim()) {
     throw new Error('Belum login');
   }
+  if (token.startsWith('local:')) {
+    throw new Error('Sesi demo lokal tidak berlaku di Supabase. Silakan masuk ulang.');
+  }
 
   // 3. Normalisasi path dan URL: ${SUPABASE_URL}${path}
-  const baseUrl = SUPABASE_URL.endsWith('/')
-    ? SUPABASE_URL.slice(0, -1)
-    : SUPABASE_URL;
+  const baseUrl = SUPABASE_URL.replace(/\/+$/, '');
   const endpoint = path.startsWith('/') ? path : `/${path}`;
   const url = `${baseUrl}${endpoint}`;
 
-  // 4. Susun header: apikey, Authorization, dan Content-Type
-  const customHeaders: Record<string, string> = {};
-  if (options?.headers) {
-    if (typeof (options.headers as any).forEach === 'function') {
-      (options.headers as any).forEach((value: string, key: string) => {
-        customHeaders[key] = value;
-      });
-    } else if (Array.isArray(options.headers)) {
-      options.headers.forEach(([key, value]) => {
-        customHeaders[key] = value;
-      });
-    } else if (typeof options.headers === 'object') {
-      Object.assign(customHeaders, options.headers);
+  let response = await fetchWithToken(url, options, token);
+
+  if (response.status === 401) {
+    const refreshedToken = await refreshAccessToken();
+    if (refreshedToken) {
+      response = await fetchWithToken(url, options, refreshedToken);
     }
-  }
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${token}`,
-    ...customHeaders,
-  };
-
-  // 5. Kirim HTTP request ke server dengan timeout 15 detik (tanpa logging token)
-  const REQUEST_TIMEOUT_MS = 15_000;
-  const timeoutController = new AbortController();
-  let timedOut = false;
-  const callerSignal = options?.signal;
-
-  const onCallerAbort = () => {
-    timeoutController.abort();
-  };
-
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      timeoutController.abort();
-    } else {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-  }
-
-  const timeoutId = setTimeout(() => {
-    timedOut = true;
-    timeoutController.abort();
-  }, REQUEST_TIMEOUT_MS);
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...options,
-      headers,
-      signal: timeoutController.signal,
-    });
-  } catch (err) {
-    if (timedOut) {
+    if (!refreshedToken || response.status === 401) {
+      await deleteRefreshToken();
+      await deleteAccessToken();
+      await notifyUnauthorized();
       throw new ApiError(
-        'network',
-        'Waktu permintaan habis. Periksa koneksi internet Anda dan coba lagi.'
+        'unauthorized',
+        'Sesi berakhir, silakan login lagi.',
+        401,
       );
     }
-    if (callerSignal?.aborted) {
-      throw err;
-    }
-    // Tidak ada response sama sekali → kegagalan di sisi jaringan
-    throw new ApiError(
-      'network',
-      'Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi.'
-    );
-  } finally {
-    clearTimeout(timeoutId);
-    callerSignal?.removeEventListener('abort', onCallerAbort);
-  }
-
-  // 6. Penanganan status 401 Unauthorized:
-  //    - Hapus token dari SecureStore
-  //    - Ubah state login menjadi tidak terautentikasi via listener
-  //    - Lempar ApiError kind 'unauthorized'
-  if (response.status === 401) {
-    await deleteAccessToken();
-    await notifyUnauthorized();
-    throw new ApiError(
-      'unauthorized',
-      'Sesi berakhir, silakan login lagi.',
-      401
-    );
   }
 
   // 7. Periksa response.ok: bila false, server membalas 4xx/5xx selain 401

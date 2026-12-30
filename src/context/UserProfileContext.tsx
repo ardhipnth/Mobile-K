@@ -98,9 +98,7 @@ export function UserProfileProvider({
   );
   const [themeMode, setThemeModeState] = useState<ThemeMode>(DEFAULT_THEME_MODE);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
-
-  // Catat userId yang sudah selesai di-hydrate agar auto-save tidak menimpa data lama
-  const hydratedUserIdRef = useRef<string | null>(null);
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
 
   // Ref nilai terkini untuk flush saat masuk background
   const latestProfileRef = useRef<{
@@ -115,35 +113,54 @@ export function UserProfileProvider({
     isHydrated: false,
   });
 
+  const isProfileHydrated =
+    !isAuthenticated ||
+    !user?.id ||
+    (isHydrated && hydratedUserId === user.id);
+  const currentDisplayName = isAuthenticated
+    ? displayName
+    : DEFAULT_DISPLAY_NAME;
+  const currentThemeMode = isAuthenticated
+    ? themeMode
+    : DEFAULT_THEME_MODE;
+
   useEffect(() => {
     latestProfileRef.current = {
       userId: isAuthenticated && user?.id ? user.id : null,
-      displayName,
-      themeMode,
-      isHydrated,
+      displayName: currentDisplayName,
+      themeMode: currentThemeMode,
+      isHydrated: isProfileHydrated,
     };
-  }, [isAuthenticated, user?.id, displayName, themeMode, isHydrated]);
+  }, [
+    isAuthenticated,
+    user?.id,
+    currentDisplayName,
+    currentThemeMode,
+    isProfileHydrated,
+  ]);
 
   // ── Task 02: Hydration saat auth selesai dimuat / user berubah ────────────
   useEffect(() => {
     if (authLoading) return;
 
-    // Saat logout / belum login: kosongkan state di memori (data per user tetap di storage)
-    if (!isAuthenticated || !user?.id) {
-      hydratedUserIdRef.current = null;
-      setDisplayNameState(DEFAULT_DISPLAY_NAME);
-      setThemeModeState(DEFAULT_THEME_MODE);
-      setIsHydrated(true);
-      return;
-    }
-
-    const currentUserId = user.id;
-    const fallbackName = getFallbackName(user.name);
     let cancelled = false;
 
-    setIsHydrated(false);
+    async function hydrateProfile() {
+      await Promise.resolve();
+      if (cancelled) return;
 
-    async function hydrate() {
+      if (!isAuthenticated || !user?.id) {
+        setHydratedUserId(null);
+        setDisplayNameState(DEFAULT_DISPLAY_NAME);
+        setThemeModeState(DEFAULT_THEME_MODE);
+        setIsHydrated(true);
+        return;
+      }
+
+      const currentUserId = user.id;
+      const fallbackName = getFallbackName(user.name);
+      setIsHydrated(false);
+
       let nextName = fallbackName;
       let nextTheme: ThemeMode = DEFAULT_THEME_MODE;
 
@@ -170,14 +187,14 @@ export function UserProfileProvider({
       }
 
       if (!cancelled) {
-        hydratedUserIdRef.current = currentUserId;
+        setHydratedUserId(currentUserId);
         setDisplayNameState(nextName);
         setThemeModeState(nextTheme);
         setIsHydrated(true);
       }
     }
 
-    void hydrate();
+    void hydrateProfile();
 
     return () => {
       cancelled = true;
@@ -186,11 +203,18 @@ export function UserProfileProvider({
 
   // ── Task 02: Auto-save setiap displayName atau themeMode berubah ──────────
   useEffect(() => {
-    if (!isHydrated || !isAuthenticated || !user?.id) return;
-    if (hydratedUserIdRef.current !== user.id) return;
+    if (!isProfileHydrated || !isAuthenticated || !user?.id) return;
+    if (hydratedUserId !== user.id) return;
 
     void saveProfileToStorage(user.id, displayName, themeMode);
-  }, [displayName, themeMode, isHydrated, isAuthenticated, user?.id]);
+  }, [
+    displayName,
+    themeMode,
+    isProfileHydrated,
+    isAuthenticated,
+    user?.id,
+    hydratedUserId,
+  ]);
 
   // ── Task 03: App Lifecycle (satu listener di provider) ────────────────────
   const handleBackground = useCallback(async () => {
@@ -243,9 +267,9 @@ export function UserProfileProvider({
   // Dihafal supaya konsumen Context hanya dirender ulang bila isinya benar-benar berubah
   const profileValue = useMemo<UserProfileContextValue>(
     () => ({
-      displayName,
-      themeMode,
-      isHydrated,
+      displayName: currentDisplayName,
+      themeMode: currentThemeMode,
+      isHydrated: isProfileHydrated,
       setDisplayName,
       setThemeMode,
       appState,
@@ -253,9 +277,9 @@ export function UserProfileProvider({
       lastActiveAt,
     }),
     [
-      displayName,
-      themeMode,
-      isHydrated,
+      currentDisplayName,
+      currentThemeMode,
+      isProfileHydrated,
       setDisplayName,
       setThemeMode,
       appState,

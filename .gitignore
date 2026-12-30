@@ -2,12 +2,19 @@
 
 # dependencies
 node_modules/
+vendor/
 
 # Expo
 .expo/
 dist/
+web-dist.zip
+.next/
+build/
 web-build/
 expo-env.d.ts
+
+# Supabase local CLI metadata
+supabase/.temp/
 
 # Native
 .kotlin/
@@ -29,10 +36,17 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
+*.log
+*.apk
+*.aab
+*.ipa
+__pycache__/
+.venv/
 
 # local env files
 .env
 .env*.local
+.env.production
 
 # typescript
 *.tsbuildinfo

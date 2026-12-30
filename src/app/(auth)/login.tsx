@@ -118,7 +118,7 @@ export default function LoginScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Masuk ke Akunmu</Text>
             <Text style={styles.cardSubtitle}>
-              Gunakan NIM dan password yang terdaftar untuk melanjutkan.
+              Masuk dengan akun yang sudah terdaftar pada KampusMarket.
             </Text>
 
             {/* Error level form */}

@@ -19,9 +19,8 @@
  */
 
 import { Ionicons } from '@expo/vector-icons';
-import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -35,6 +34,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/context/AuthContext';
 import {
   isPushSupported,
   PushSupportResult,
@@ -51,22 +51,6 @@ interface LastNotificationItem {
   title: string;
   body: string;
   receivedAt: string;
-}
-
-function formatNotificationTime(timestamp?: number): string {
-  const date =
-    typeof timestamp === 'number' && timestamp > 0
-      ? new Date(timestamp < 1e12 ? timestamp * 1000 : timestamp)
-      : new Date();
-
-  return date.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 }
 
 function getPermissionLabel(status: PermissionDisplayStatus): string {
@@ -87,6 +71,8 @@ function getPermissionLabel(status: PermissionDisplayStatus): string {
 export default function NotifikasiScreen() {
   const { colors, isDark } = useAppTheme();
   const router = useRouter();
+  const { user } = useAuth();
+  const userId = user?.id;
 
   const [supportInfo] = useState<PushSupportResult>(() => isPushSupported());
   const [permissionStatus, setPermissionStatus] =
@@ -95,62 +81,10 @@ export default function NotifikasiScreen() {
     );
   const [token, setToken] = useState<string | null>(null);
   const [isRegistered, setIsRegistered] = useState(false);
-  const [lastNotification, setLastNotification] =
-    useState<LastNotificationItem | null>(null);
+  const [lastNotification] = useState<LastNotificationItem | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Pasang listener notifikasi masuk saat perangkat mendukung push notification
-  useEffect(() => {
-    if (!isPushSupported().supported) {
-      return;
-    }
-
-    const subscription = Notifications.addNotificationReceivedListener(
-      (notification) => {
-        const { title, body } = notification.request.content;
-        setLastNotification({
-          title: title?.trim() || 'Notifikasi Baru',
-          body: body?.trim() || '-',
-          receivedAt: formatNotificationTime(notification.date),
-        });
-      }
-    );
-
-    return () => {
-      subscription.remove();
-    };
-  }, []);
-
-  // Periksa status izin awal secara aman tanpa meminta dialog paksa
-  useEffect(() => {
-    if (!supportInfo.supported) {
-      setPermissionStatus('unsupported');
-      return;
-    }
-
-    let isMounted = true;
-    (async () => {
-      try {
-        const perm = await Notifications.getPermissionsAsync();
-        if (!isMounted) return;
-        if (perm.granted || perm.status === 'granted') {
-          setPermissionStatus('granted');
-        } else if (perm.canAskAgain === false) {
-          setPermissionStatus('blocked');
-        } else {
-          setPermissionStatus('denied');
-        }
-      } catch {
-        // Biarkan status tetap 'unknown' bila pemeriksaan awal gagal
-      }
-    })();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [supportInfo.supported]);
 
   // ── Handler: Daftarkan Perangkat (registerForPush → saveTokenToServer) ──────
   const handleRegisterDevice = useCallback(async () => {
@@ -183,11 +117,14 @@ export default function NotifikasiScreen() {
         setErrorMessage('Gagal mendapatkan token notifikasi perangkat.');
         return;
       }
+      if (!userId) {
+        throw new Error('Sesi akun tidak tersedia. Silakan masuk kembali.');
+      }
 
       setToken(result.token);
 
       // Simpan token ke Supabase
-      await saveTokenToServer(result.token);
+      await saveTokenToServer(userId, result.token);
       setIsRegistered(true);
     } catch (err) {
       setIsRegistered(false);
@@ -203,7 +140,7 @@ export default function NotifikasiScreen() {
     } finally {
       setLoading(false);
     }
-  }, [loading]);
+  }, [loading, userId]);
 
   const handleOpenSettings = useCallback(() => {
     if (Platform.OS !== 'web') {

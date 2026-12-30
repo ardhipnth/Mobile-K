@@ -40,7 +40,6 @@ import {
   updateWishlistBought,
 } from '@/services/wishlistService';
 import { WishlistItem } from '@/types/wishlist';
-import { ApiError } from '@/utils/apiError';
 import { useAppTheme } from '@/utils/appTheme';
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
@@ -259,6 +258,7 @@ export default function WishlistScreen() {
 
   // ── Load data ───────────────────────────────────────────────────────────────
   const loadItems = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     try {
       setError(null);
       const data = await fetchWishlist(signal);
@@ -266,13 +266,9 @@ export default function WishlistScreen() {
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal memuat wishlist. Silakan coba lagi.';
+        err instanceof Error ? err.message : 'Gagal memuat wishlist. Silakan coba lagi.';
       setError(msg);
-      if (!(err instanceof ApiError && err.kind === 'unauthorized')) {
-        Alert.alert('Gagal Memuat', msg);
-      }
+      Alert.alert('Gagal Memuat', msg);
     } finally {
       setLoading(false);
     }
@@ -281,13 +277,16 @@ export default function WishlistScreen() {
   useEffect(() => {
     const controller = new AbortController();
     abortRef.current = controller;
-    setLoading(true);
-    loadItems(controller.signal);
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        return loadItems(controller.signal);
+      }
+    });
     return () => {
       // Pakai abortRef agar request hasil handleReload juga ikut dibatalkan.
       abortRef.current?.abort();
     };
-  }, []); // dependency [] — hanya saat mount
+  }, [loadItems]);
 
   // ── Pull-to-refresh ─────────────────────────────────────────────────────────
   const handleRefresh = useCallback(async () => {
@@ -299,7 +298,7 @@ export default function WishlistScreen() {
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       const msg =
-        err instanceof ApiError ? err.message : 'Gagal memuat wishlist.';
+        err instanceof Error ? err.message : 'Gagal memuat wishlist.';
       Alert.alert('Gagal Refresh', msg);
     } finally {
       setRefreshing(false);
@@ -339,11 +338,9 @@ export default function WishlistScreen() {
       setItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, isBought: item.isBought } : i))
       );
-      if (!(err instanceof ApiError && err.kind === 'unauthorized')) {
-        const msg =
-          err instanceof ApiError ? err.message : 'Gagal mengubah status.';
-        Alert.alert('Gagal Ubah Status', msg);
-      }
+      const msg =
+        err instanceof Error ? err.message : 'Gagal mengubah status.';
+      Alert.alert('Gagal Ubah Status', msg);
     } finally {
       setTogglingBoughtId(null);
     }
@@ -357,11 +354,9 @@ export default function WishlistScreen() {
       await removeFromWishlist(item.productId);
       setItems((prev) => prev.filter((i) => i.id !== item.id));
     } catch (err) {
-      if (!(err instanceof ApiError && err.kind === 'unauthorized')) {
-        const msg =
-          err instanceof ApiError ? err.message : 'Gagal menghapus dari wishlist.';
-        Alert.alert('Gagal Hapus', msg);
-      }
+      const msg =
+        err instanceof Error ? err.message : 'Gagal menghapus dari wishlist.';
+      Alert.alert('Gagal Hapus', msg);
     } finally {
       setDeletingId(null);
     }

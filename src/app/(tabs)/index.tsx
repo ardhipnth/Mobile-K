@@ -10,15 +10,14 @@ import {
   removeFromWishlist,
 } from '@/services/wishlistService';
 import { Product } from '@/types/product';
-import { ApiError } from '@/utils/apiError';
 import { useAppTheme } from '@/utils/appTheme';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Image,
+  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -30,94 +29,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export type RequestStatus = 'loading' | 'success' | 'error' | 'empty';
 
-
-// Interface untuk Kategori Fakultas
-interface FacultyCategory {
-  id: string;
-  name: string;
-  shortName: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  itemCount: number;
-  badgeBg: string;
-  iconColor: string;
-}
-
-// Data Dummy Kategori per Fakultas
-const FACULTY_CATEGORIES: FacultyCategory[] = [
-  {
-    id: 'fasilkom',
-    name: 'Ilmu Komputer',
-    shortName: 'FASILKOM',
-    icon: 'laptop-outline',
-    itemCount: 42,
-    badgeBg: '#E0F2FE',
-    iconColor: '#0284C7',
-  },
-  {
-    id: 'ft',
-    name: 'Teknik',
-    shortName: 'FT',
-    icon: 'build-outline',
-    itemCount: 38,
-    badgeBg: '#FEF3C7',
-    iconColor: '#D97706',
-  },
-  {
-    id: 'fk',
-    name: 'Kedokteran',
-    shortName: 'FK',
-    icon: 'medkit-outline',
-    itemCount: 19,
-    badgeBg: '#FEE2E2',
-    iconColor: '#DC2626',
-  },
-  {
-    id: 'feb',
-    name: 'Ekonomi & Bisnis',
-    shortName: 'FEB',
-    icon: 'bar-chart-outline',
-    itemCount: 54,
-    badgeBg: '#ECFDF5',
-    iconColor: '#059669',
-  },
-  {
-    id: 'fmipa',
-    name: 'MIPA & Sains',
-    shortName: 'FMIPA',
-    icon: 'flask-outline',
-    itemCount: 27,
-    badgeBg: '#F3E8FF',
-    iconColor: '#7C3AED',
-  },
-  {
-    id: 'fh',
-    name: 'Hukum',
-    shortName: 'FH',
-    icon: 'scale-outline',
-    itemCount: 15,
-    badgeBg: '#FFEDD5',
-    iconColor: '#C2410C',
-  },
-  {
-    id: 'fsrd',
-    name: 'Seni & Desain',
-    shortName: 'FSRD',
-    icon: 'color-palette-outline',
-    itemCount: 23,
-    badgeBg: '#FCE7F3',
-    iconColor: '#DB2777',
-  },
-];
-
-
 // Dibuat sekali di level modul supaya identitas fungsinya tidak berubah antar render.
 const keyById = (item: { id: string }) => item.id;
+
 export default function HomeScreen() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const { displayName } = useUserProfile();
-  const { colors, isDark } = useAppTheme();
+  const { colors } = useAppTheme();
   const router = useRouter();
-  const [selectedFaculty, setSelectedFaculty] = useState<string | null>(null);
   const [currentTab, setCurrentTab] = useState<TabKey>('beranda');
 
   // ── State data produk dari API & status request ─────────────────────────────
@@ -177,9 +96,7 @@ export default function HomeScreen() {
       }
     } catch (err) {
       setStatus('error');
-      if (err instanceof ApiError) {
-        setErrorMessage(err.message);
-      } else if (err instanceof Error) {
+      if (err instanceof Error) {
         setErrorMessage(err.message);
       } else {
         setErrorMessage('Terjadi kesalahan yang tidak diketahui.');
@@ -190,13 +107,15 @@ export default function HomeScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchProducts();
-  }, [fetchProducts]);
+  useFocusEffect(
+    useCallback(() => {
+      void fetchProducts();
+    }, [fetchProducts]),
+  );
 
-  // ── Muat daftar product_id wishlist saat mount dengan AbortController ──────
-  useEffect(() => {
+  // Muat ulang wishlist setiap kali layar beranda kembali aktif.
+  useFocusEffect(
+    useCallback(() => {
     const controller = new AbortController();
 
     async function loadWishlistIds() {
@@ -206,13 +125,9 @@ export default function HomeScreen() {
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
         // Error wishlist awal tidak menghalangi tampilan produk beranda
-        if (!(err instanceof ApiError && err.kind === 'unauthorized')) {
-          const msg =
-            err instanceof ApiError
-              ? err.message
-              : 'Gagal memuat status wishlist.';
-          Alert.alert('Info Wishlist', msg);
-        }
+        const msg =
+          err instanceof Error ? err.message : 'Gagal memuat status wishlist.';
+        Alert.alert('Info Wishlist', msg);
       }
     }
 
@@ -221,7 +136,8 @@ export default function HomeScreen() {
     return () => {
       controller.abort();
     };
-  }, []);
+    }, []),
+  );
 
   // ── Handler toggle wishlist (optimistic update + rollback + abaikan 409) ───
   const handleToggleWishlist = useCallback(
@@ -249,12 +165,6 @@ export default function HomeScreen() {
           await addToWishlist(productId);
         }
       } catch (err) {
-        // Bila server menjawab 409 (sudah ada di wishlist), anggap sudah tersimpan
-        // dan jangan tampilkan error maupun rollback.
-        if (!wasWishlisted && err instanceof ApiError && err.status === 409) {
-          return;
-        }
-
         // Rollback ke status sebelum ditekan bila request gagal
         setWishlistedIds((prev) => {
           const rollback = new Set(prev);
@@ -266,13 +176,11 @@ export default function HomeScreen() {
           return rollback;
         });
 
-        if (!(err instanceof ApiError && err.kind === 'unauthorized')) {
-          const msg =
-            err instanceof ApiError
-              ? err.message
-              : 'Gagal memperbarui wishlist. Silakan coba lagi.';
-          Alert.alert('Wishlist Gagal', msg);
-        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Gagal memperbarui wishlist. Silakan coba lagi.';
+        Alert.alert('Wishlist Gagal', msg);
       } finally {
         pendingWishlistRef.current.delete(productId);
       }
@@ -281,16 +189,37 @@ export default function HomeScreen() {
   );
 
   // ── Handler interaksi ──────────────────────────────────────────────────────
-  const handleSearchPress = () => {
-    Alert.alert('Cari Barang', 'Fitur pencarian barang bekas kampus.');
-  };
-
   const handleSellPress = () => {
     setCurrentTab('beranda');
     router.push('/jual' as any);
   };
 
   const handleLogout = () => {
+    const logoutAndReturn = async () => {
+      try {
+        await logout();
+        router.replace('/(auth)/login' as any);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Silakan coba lagi.';
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.alert(`Gagal keluar: ${message}`);
+        } else {
+          Alert.alert('Gagal keluar', message);
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (
+        typeof window !== 'undefined' &&
+        window.confirm('Apakah kamu yakin ingin keluar dari KampusMarket?')
+      ) {
+        void logoutAndReturn();
+      }
+      return;
+    }
+
     Alert.alert(
       'Keluar Akun',
       'Apakah kamu yakin ingin keluar dari KampusMarket?',
@@ -299,44 +228,22 @@ export default function HomeScreen() {
         {
           text: 'Keluar',
           style: 'destructive',
-          onPress: async () => {
-            await logout();
-            router.replace('/(auth)/login' as any);
-          },
+          onPress: () => void logoutAndReturn(),
         },
       ]
     );
   };
 
-  const handleCategoryPress = useCallback((category: FacultyCategory) => {
-    setSelectedFaculty((prev) => (prev === category.id ? null : category.id));
-  }, []);
-
   const handleProductPress = useCallback((product: ProductItem) => {
-    Alert.alert(
-      product.title,
-      `Harga: Rp ${product.price.toLocaleString('id-ID')}\nLokasi: ${product.location}\nPenjual: ${product.sellerName}`
-    );
-  }, []);
-
-  // Filter produk berdasarkan fakultas jika dipilih (sumber: data dari API)
-  const filteredProducts = useMemo(() => {
-    if (!selectedFaculty) return products;
-    return products.filter(
-      (p) =>
-        p.faculty.toLowerCase().includes(selectedFaculty) ||
-        (selectedFaculty === 'fasilkom' && p.faculty.toLowerCase().includes('fasilkom')) ||
-        (selectedFaculty === 'ft' && p.faculty.toLowerCase().includes('teknik')) ||
-        (selectedFaculty === 'fmipa' && p.faculty.toLowerCase().includes('mipa')),
-    );
-  }, [products, selectedFaculty]);
+    router.push(`/barang/${encodeURIComponent(product.id)}` as any);
+  }, [router]);
 
   // Placeholder transparan agar kartu barang pada baris terakhir tidak melar (flex: 1)
   // dan lebarnya tetap konsisten dengan kolom di atasnya
   const paddedProducts = useMemo(() => {
-    if (filteredProducts.length === 0) return [];
-    const remainder = filteredProducts.length % numColumns;
-    if (remainder === 0) return filteredProducts;
+    if (products.length === 0) return [];
+    const remainder = products.length % numColumns;
+    if (remainder === 0) return products;
     const dummyCount = numColumns - remainder;
     const dummies: ProductItem[] = Array.from({ length: dummyCount }, (_, i) => ({
       id: `__dummy_${i}`,
@@ -348,8 +255,8 @@ export default function HomeScreen() {
       sellerName: '',
       imageUrl: '',
     }));
-    return [...filteredProducts, ...dummies];
-  }, [filteredProducts, numColumns]);
+    return [...products, ...dummies];
+  }, [products, numColumns]);
 
   // Komponen Header dan Bagian Atas FlatList
   const renderListHeader = () => (
@@ -366,7 +273,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Ikon Cari + Logout */}
+        {/* Notifikasi + Logout */}
         <View style={styles.headerActions}>
           <Pressable
             style={({ pressed }) => [
@@ -374,12 +281,12 @@ export default function HomeScreen() {
               { backgroundColor: colors.surface, borderColor: colors.border },
               pressed && styles.buttonPressed,
             ]}
-            onPress={handleSearchPress}
+            onPress={() => router.push('/notifikasi' as any)}
             accessibilityRole="button"
-            accessibilityLabel="Cari barang bekas"
-            accessibilityHint="Membuka halaman pencarian barang berdasarkan nama atau kategori"
+            accessibilityLabel="Atur notifikasi balasan chat"
+            accessibilityHint="Membuka pengaturan notifikasi push untuk pesan baru"
           >
-            <Ionicons name="search" size={22} color={colors.textPrimary} />
+            <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
           </Pressable>
 
           <Pressable
@@ -414,7 +321,11 @@ export default function HomeScreen() {
             { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
           ]}
           accessibilityRole="text"
-          accessibilityLabel="Khusus Mahasiswa Aktif Terverifikasi NIM Kampus"
+          accessibilityLabel={
+            user?.isNIMVerified
+              ? 'Khusus mahasiswa dengan NIM terverifikasi'
+              : 'Akun Supabase; NIM belum diverifikasi kampus'
+          }
         >
           <Ionicons
             name="shield-checkmark"
@@ -426,21 +337,22 @@ export default function HomeScreen() {
             style={[styles.nimNoticeText, { color: colors.accentText }]}
             importantForAccessibility="no"
           >
-            Khusus Mahasiswa Aktif Terverifikasi NIM Kampus
+            {user?.isNIMVerified
+              ? 'Mahasiswa dengan NIM terverifikasi'
+              : 'Akun Supabase · NIM belum diverifikasi'}
           </Text>
         </View>
       </View>
 
       {/* 4. Banner Gambar (Tinggi responsif di portrait/landscape) */}
-      <View style={[styles.bannerContainer, { height: bannerHeight }]}>
-        <Image
-          source={{
-            uri: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800&auto=format&fit=crop&q=80',
-          }}
-          style={styles.bannerImage}
-          resizeMode="cover"
-          accessibilityLabel="Banner Bursa Buku dan Alat Kuliah Semester Baru"
-        />
+      <View
+        style={[styles.bannerContainer, { height: bannerHeight }]}
+        accessibilityLabel="Bursa Buku dan Alat Praktikum Semester Baru"
+      >
+        <View style={styles.bannerArtwork} importantForAccessibility="no">
+          <Ionicons name="school-outline" size={108} color="rgba(255,255,255,0.16)" />
+          <Ionicons name="book-outline" size={64} color="rgba(255,255,255,0.24)" />
+        </View>
         {/* Overlay Banner */}
         <View style={styles.bannerOverlay}>
           <View style={styles.bannerPill}>
@@ -470,114 +382,7 @@ export default function HomeScreen() {
         <Text style={styles.ctaButtonText} importantForAccessibility="no">Jual Barang Sekarang</Text>
       </Pressable>
 
-      {/* 6. Section "Kategori per Fakultas" (Kartu Horizontal) */}
-      <View style={styles.sectionContainer}>
-        <View style={styles.sectionHeaderRow}>
-          <View>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Kategori per Fakultas</Text>
-            <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
-              Cari perlengkapan spesifik sesuai jurusannmu
-            </Text>
-          </View>
-
-          {selectedFaculty && (
-            <Pressable
-              style={styles.resetFilterButton}
-              onPress={() => setSelectedFaculty(null)}
-              accessibilityRole="button"
-              accessibilityLabel="Reset filter fakultas, lihat semua barang"
-              accessibilityHint="Menghapus filter fakultas dan menampilkan semua barang dari seluruh fakultas"
-            >
-              <Text
-                style={[styles.resetFilterText, { color: colors.accentText }]}
-                importantForAccessibility="no"
-              >
-                Lihat Semua
-              </Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* Daftar Kartu Horizontal */}
-        <FlatList
-          horizontal
-          data={FACULTY_CATEGORIES}
-          keyExtractor={keyById}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryListContent}
-          renderItem={({ item }) => {
-            const isSelected = selectedFaculty === item.id;
-            return (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.categoryCard,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                  isSelected && [
-                    styles.categoryCardSelected,
-                    { backgroundColor: colors.accentSoft, borderColor: colors.accent },
-                  ],
-                  pressed && styles.cardPressed,
-                ]}
-                onPress={() => handleCategoryPress(item)}
-                accessibilityRole="button"
-                accessibilityLabel={`Kategori ${item.name}, ${item.itemCount} barang tersedia`}
-                accessibilityHint={
-                  isSelected
-                    ? `Ketuk untuk menghapus filter ${item.name}`
-                    : `Ketuk untuk menyaring barang bekas khusus ${item.name}`
-                }
-                accessibilityState={{ selected: isSelected }}
-              >
-                <View
-                  style={[
-                    styles.categoryIconCircle,
-                    { backgroundColor: isDark ? colors.surfaceMuted : item.badgeBg },
-                    isSelected && { backgroundColor: colors.accent },
-                  ]}
-                  importantForAccessibility="no"
-                >
-                  <Ionicons
-                    name={item.icon}
-                    size={22}
-                    color={isSelected ? '#FFFFFF' : item.iconColor}
-                    importantForAccessibility="no"
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.categoryShortName,
-                    { color: colors.textPrimary },
-                    isSelected && { color: colors.accentText },
-                  ]}
-                  numberOfLines={1}
-                  importantForAccessibility="no"
-                >
-                  {item.shortName}
-                </Text>
-                <Text
-                  style={[
-                    styles.categoryFullName,
-                    { color: colors.textMuted },
-                    isSelected && { color: colors.accentText },
-                  ]}
-                  numberOfLines={1}
-                  importantForAccessibility="no"
-                >
-                  {item.name}
-                </Text>
-                <Text
-                  style={[styles.categoryCount, { color: colors.textMuted }]}
-                  importantForAccessibility="no"
-                >
-                  {item.itemCount} item
-                </Text>
-              </Pressable>
-            );
-          }}
-        />
-      </View>
-
-      {/* Header Section 7: Barang Terbaru */}
+      {/* Barang terbaru */}
       <View style={styles.sectionContainer}>
         <View style={styles.sectionHeaderRow}>
           <View>
@@ -588,7 +393,7 @@ export default function HomeScreen() {
           </View>
           <View style={[styles.itemCountBadge, { backgroundColor: colors.surfaceMuted }]}>
             <Text style={[styles.itemCountText, { color: colors.textSecondary }]}>
-              {filteredProducts.length} Barang
+              {products.length} Barang
             </Text>
           </View>
         </View>
@@ -616,7 +421,7 @@ export default function HomeScreen() {
             renderItem={() => null}
           />
         ) : status === 'error' ? (
-          // Saat error: tampilkan header + pesan error ApiError + tombol retry StateView
+          // Saat error: tampilkan header + tombol untuk memuat ulang data Supabase.
           <FlatList
             key="error"
             data={[]}
@@ -676,25 +481,20 @@ export default function HomeScreen() {
               <StateView
                 status="empty"
                 title="Belum ada barang"
-                message="Belum ada barang bekas untuk fakultas yang dipilih."
+                message="Belum ada barang bekas yang tersedia saat ini."
               />
             }
           />
         )}
 
-        {/* 8. Bottom Navigation: Beranda, Kategori, Jual, Chat, Profil */}
+        {/* Navigasi bawah: Beranda, Jual, Chat, Profil */}
         <BottomNav
           activeTab={currentTab}
           onTabPress={(tab) => {
             setCurrentTab(tab);
-            if (tab === 'profil') {
-              // Navigasi ke halaman Profil
-              router.push('/(tabs)/profile' as any);
-            } else if (tab === 'jual') {
-              handleSellPress();
-            } else if (tab !== 'beranda') {
-              Alert.alert('Navigasi', `Membuka tab ${tab.toUpperCase()}`);
-            }
+            if (tab === 'profil') router.push('/(tabs)/profile' as any);
+            if (tab === 'jual') handleSellPress();
+            if (tab === 'chat') router.push('/chat' as any);
           }}
         />
       </View>
@@ -816,10 +616,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     backgroundColor: '#0F172A',
   },
-  bannerImage: {
-    width: '100%',
-    height: '100%',
-    opacity: 0.55,
+  bannerArtwork: {
+    position: 'absolute',
+    right: 12,
+    top: -18,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   bannerOverlay: {
     position: 'absolute',
@@ -887,7 +691,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
 
-  // 6. Section Styles
+  // Product listing section
   sectionContainer: {
     marginBottom: 16,
   },
@@ -907,18 +711,6 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 2,
   },
-  resetFilterButton: {
-    minHeight: 44,
-    minWidth: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
-  resetFilterText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0F766E',
-  },
   itemCountBadge: {
     backgroundColor: '#E2E8F0',
     paddingHorizontal: 8,
@@ -931,67 +723,7 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
 
-  // Kategori Cards Horizontal
-  categoryListContent: {
-    paddingRight: 16,
-    gap: 10,
-  },
-  categoryCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 12,
-    minWidth: 105,
-    minHeight: 110,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  categoryCardSelected: {
-    backgroundColor: '#CCFBF1',
-    borderColor: '#0F766E',
-    borderWidth: 1.5,
-  },
-  cardPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
-  },
-  categoryIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  categoryShortName: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#0F172A',
-    textAlign: 'center',
-  },
-  categoryFullName: {
-    fontSize: 10,
-    color: '#64748B',
-    textAlign: 'center',
-    marginTop: 1,
-  },
-  categoryCount: {
-    fontSize: 10,
-    color: '#0F766E', // #0F766E on white = 4.85:1 kontras (WCAG AA)
-    fontWeight: '700',
-    marginTop: 4,
-  },
-  categoryTextSelected: {
-    color: '#0F766E',
-  },
-
-  // 7. Grid Produk
+  // Product grid
   productRow: {
     gap: 12,
     marginBottom: 14,

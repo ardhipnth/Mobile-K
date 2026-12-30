@@ -41,6 +41,8 @@ export interface WishlistProductIdDTO {
 export interface WishlistItem {
   /** UUID baris wishlist */
   id: string;
+  /** ID akun pemilik wishlist bila disertakan oleh lapisan aplikasi */
+  ownerId?: string;
   /** ID produk (string agar konsisten dengan Product.id di UI) */
   productId: string;
   note?: string;

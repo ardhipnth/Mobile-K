@@ -43,6 +43,9 @@ export interface ProductDTO {
   
   /** Status apakah penjual sudah terverifikasi NIM-nya */
   is_nim_verified: boolean;
+
+  /** ID pemilik listing dari Supabase Auth, bila tersedia pada tabel */
+  seller_id?: string | null;
   
   /** Waktu produk dibuat di database (Extra field: tidak dipakai UI) */
   created_at?: string;
@@ -80,6 +83,12 @@ export interface Product {
   
   /** Nama penjual */
   sellerName: string;
+
+  /** ID pemilik listing dari akun yang terautentikasi */
+  sellerId?: string;
+
+  /** Waktu listing dibuat */
+  createdAt?: string;
   
   /** Status verifikasi NIM */
   isNIMVerified?: boolean;
@@ -107,6 +116,8 @@ export function mapProduct(dto: ProductDTO): Product {
     location: dto.cod_location,
     imageUrl: dto.image_url,
     sellerName: dto.seller_name,
+    sellerId: dto.seller_id ?? undefined,
+    createdAt: dto.created_at,
     isNIMVerified: dto.is_nim_verified,
     // Field ekstra seperti created_at dan updated_at diabaikan / tidak dimasukkan ke object akhir
   };

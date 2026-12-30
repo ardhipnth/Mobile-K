@@ -3,7 +3,6 @@ import {
   View,
   Text,
   Pressable,
-  ActivityIndicator,
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,7 +25,7 @@ export interface StateViewProps {
 
 /**
  * StateView — Komponen reusable untuk menampilkan status request:
- *  - 'loading' : Spinner ActivityIndicator dengan teks "Memuat data... Mohon tunggu sebentar."
+ *  - 'loading' : Placeholder kartu saat data sedang dimuat.
  *  - 'error'   : Ikon peringatan, judul "Gagal memuat data", pesan error, dan tombol "Coba Lagi"
  *  - 'empty'   : Ikon kosong dan pesan "Belum ada barang"
  */
@@ -42,17 +41,87 @@ export function StateView({
   if (status === 'loading') {
     return (
       <View
-        style={styles.container}
+        style={[styles.loadingContainer, { backgroundColor: colors.background }]}
         accessibilityRole="progressbar"
         accessibilityLabel="Memuat data... Mohon tunggu sebentar."
       >
-        <ActivityIndicator size="large" color={colors.accentText} />
-        <Text
-          style={[styles.loadingText, { color: colors.textSecondary }]}
+        <View style={styles.loadingHeader} importantForAccessibility="no">
+          <View
+            style={[
+              styles.skeleton,
+              styles.skeletonHeading,
+              { backgroundColor: colors.surfaceMuted },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeleton,
+              styles.skeletonAvatar,
+              { backgroundColor: colors.surfaceMuted },
+            ]}
+          />
+        </View>
+        <View
+          style={[
+            styles.skeleton,
+            styles.skeletonSearch,
+            { backgroundColor: colors.surfaceMuted },
+          ]}
           importantForAccessibility="no"
-        >
-          Memuat data... Mohon tunggu sebentar.
-        </Text>
+        />
+        <View style={styles.loadingChips} importantForAccessibility="no">
+          {[0, 1, 2].map((chip) => (
+            <View
+              key={chip}
+              style={[
+                styles.skeleton,
+                styles.skeletonChip,
+                { backgroundColor: colors.surfaceMuted },
+              ]}
+            />
+          ))}
+        </View>
+        <View
+          style={[
+            styles.skeleton,
+            styles.skeletonBanner,
+            { backgroundColor: colors.surfaceMuted },
+          ]}
+          importantForAccessibility="no"
+        />
+        <View style={styles.loadingGrid} importantForAccessibility="no">
+          {[0, 1, 2, 3].map((card) => (
+            <View
+              key={card}
+              style={[
+                styles.skeletonProduct,
+                { backgroundColor: colors.surface },
+              ]}
+            >
+              <View
+                style={[
+                  styles.skeleton,
+                  styles.skeletonProductImage,
+                  { backgroundColor: colors.surfaceMuted },
+                ]}
+              />
+              <View
+                style={[
+                  styles.skeleton,
+                  styles.skeletonText,
+                  { backgroundColor: colors.surfaceMuted },
+                ]}
+              />
+              <View
+                style={[
+                  styles.skeleton,
+                  styles.skeletonTextShort,
+                  { backgroundColor: colors.surfaceMuted },
+                ]}
+              />
+            </View>
+          ))}
+        </View>
       </View>
     );
   }
@@ -68,14 +137,16 @@ export function StateView({
         accessibilityRole="alert"
         accessibilityLabel={`${errorHeading}. ${errorMessage}. Ketuk tombol Coba Lagi untuk mengulang.`}
       >
-        <Ionicons
-          name="alert-circle-outline"
-          size={48}
-          color={colors.danger}
-          importantForAccessibility="no"
-        />
+        <View style={[styles.iconContainer, { backgroundColor: colors.dangerBg }]}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={32}
+            color={colors.danger}
+            importantForAccessibility="no"
+          />
+        </View>
         <Text
-          style={[styles.errorTitle, { color: colors.danger }]}
+          style={[styles.errorTitle, { color: colors.textPrimary }]}
           importantForAccessibility="no"
         >
           {errorHeading}
@@ -96,7 +167,7 @@ export function StateView({
             onPress={onRetry}
             accessibilityRole="button"
             accessibilityLabel={retryLabel}
-            accessibilityHint="Ketuk untuk memuat ulang data dari server"
+            accessibilityHint="Ketuk untuk memuat ulang data dari penyimpanan perangkat"
           >
             <Ionicons
               name="refresh"
@@ -125,12 +196,14 @@ export function StateView({
         accessibilityRole="text"
         accessibilityLabel={`${emptyTitle}. ${emptyMessage}`}
       >
-        <Ionicons
-          name="file-tray-outline"
-          size={48}
-          color={colors.textMuted}
-          importantForAccessibility="no"
-        />
+        <View style={[styles.iconContainer, { backgroundColor: colors.accentSoft }]}>
+          <Ionicons
+            name="file-tray-outline"
+            size={32}
+            color={colors.accentText}
+            importantForAccessibility="no"
+          />
+        </View>
         <Text
           style={[styles.emptyTitle, { color: colors.textPrimary }]}
           importantForAccessibility="no"
@@ -154,21 +227,89 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 48,
-    paddingHorizontal: 24,
+    paddingVertical: 40,
+    paddingHorizontal: 28,
   },
-  loadingText: {
-    fontSize: 13,
-    color: '#475569',
-    marginTop: 12,
-    textAlign: 'center',
-    lineHeight: 18,
+  loadingContainer: {
+    width: '100%',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 14,
+  },
+  loadingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  loadingChips: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  loadingGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  skeletonProduct: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    minWidth: 44,
+    padding: 8,
+    borderRadius: 16,
+    gap: 7,
+  },
+  skeleton: {
+    borderRadius: 8,
+  },
+  skeletonHeading: {
+    width: '42%',
+    height: 22,
+  },
+  skeletonAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+  },
+  skeletonSearch: {
+    width: '100%',
+    height: 40,
+    borderRadius: 12,
+  },
+  skeletonChip: {
+    width: '24%',
+    height: 28,
+    borderRadius: 14,
+  },
+  skeletonBanner: {
+    width: '100%',
+    height: 72,
+    borderRadius: 16,
+  },
+  skeletonProductImage: {
+    width: '100%',
+    aspectRatio: 1.6,
+    borderRadius: 10,
+  },
+  skeletonText: {
+    width: '76%',
+    height: 12,
+  },
+  skeletonTextShort: {
+    width: '48%',
+    height: 10,
+  },
+  iconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
   errorTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#DC2626',
-    marginTop: 12,
+    marginTop: 10,
     textAlign: 'center',
   },
   errorMessage: {
@@ -183,8 +324,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#334155',
-    marginTop: 12,
+    marginTop: 10,
     textAlign: 'center',
   },
   emptySubtitle: {
@@ -199,14 +339,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0F766E',
+    backgroundColor: '#2563EB',
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     gap: 8,
     minHeight: 44,
     minWidth: 44,
-    shadowColor: '#0F766E',
+    shadowColor: '#2563EB',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 6,

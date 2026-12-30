@@ -12,7 +12,7 @@
  *     `isAuthenticated === true` dan `isLoading === false`.
  *
  * Keamanan & Stabilitas:
- *  - Hanya aktif bila `isPushSupported().supported === true` (aman di Expo Go / web / emulator).
+ *  - Hanya aktif pada perangkat fisik dengan konfigurasi push yang tersedia.
  *  - Seluruh logika dibungkus `try/catch` agar tidak pernah memicu crash.
  *  - Mencatat identifier respons yang sudah ditangani agar tidak navigasi dua kali.
  *  - Tidak pernah mencetak payload, token, atau data sensitif ke console.
@@ -26,13 +26,21 @@ import { useAuth } from '@/context/AuthContext';
 import { getRouteFromData } from '@/services/notificationRouting';
 import { isPushSupported } from '@/services/notificationService';
 
+interface PendingNavigation {
+  route: string;
+  responseId: string;
+}
+
 export function useNotificationNavigation(): void {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const segments = useSegments();
 
-  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+  const [pendingNavigation, setPendingNavigation] =
+    useState<PendingNavigation | null>(null);
   const handledIdsRef = useRef<Set<string>>(new Set());
+  const fallbackResponseIdRef = useRef(0);
+  const navigatedResponseIdRef = useRef<string | null>(null);
 
   const handleResponse = useCallback(
     (response: Notifications.NotificationResponse | null | undefined) => {
@@ -51,7 +59,11 @@ export function useNotificationNavigation(): void {
         const route = getRouteFromData(data);
         if (!route) return;
 
-        setPendingRoute(route);
+        const responseId =
+          typeof identifier === 'string' && identifier.length > 0
+            ? identifier
+            : `notification-${++fallbackResponseIdRef.current}`;
+        setPendingNavigation({ route, responseId });
       } catch {
         // Abaikan error pemrosesan respons notifikasi agar aplikasi tetap stabil
       }
@@ -100,19 +112,19 @@ export function useNotificationNavigation(): void {
 
   // 3. Eksekusi navigasi setelah sesi selesai dimuat dan pengguna terautentikasi
   useEffect(() => {
-    try {
-      if (!pendingRoute) return;
-      if (isLoading || !isAuthenticated) return;
+    if (!pendingNavigation || isLoading || !isAuthenticated) return;
 
-      // Tunggu redirect dari AuthGuard selesai bila masih berada di grup (auth)
-      const inAuthGroup = (segments[0] as string) === '(auth)';
-      if (inAuthGroup) return;
+    // Tunggu redirect dari AuthGuard selesai bila masih berada di grup (auth)
+    const inAuthGroup = (segments[0] as string) === '(auth)';
+    if (inAuthGroup) return;
+    if (navigatedResponseIdRef.current === pendingNavigation.responseId) return;
 
-      const targetRoute = pendingRoute;
-      setPendingRoute(null);
-      router.push(targetRoute as Href);
-    } catch {
-      setPendingRoute(null);
-    }
-  }, [pendingRoute, isAuthenticated, isLoading, segments, router]);
+    navigatedResponseIdRef.current = pendingNavigation.responseId;
+    router.push(pendingNavigation.route as Href);
+    void Promise.resolve().then(() => {
+      setPendingNavigation((current) =>
+        current?.responseId === pendingNavigation.responseId ? null : current,
+      );
+    });
+  }, [pendingNavigation, isAuthenticated, isLoading, segments, router]);
 }

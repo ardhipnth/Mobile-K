@@ -242,7 +242,7 @@ export default function RegisterScreen() {
               <View>
                 <Text style={styles.cardTitle}>Daftar Akun Baru</Text>
                 <Text style={styles.cardSubtitle}>
-                  Khusus mahasiswa aktif berverifikasi NIM
+                  Akun dibuat di Supabase. NIM belum diverifikasi oleh kampus.
                 </Text>
               </View>
             </View>
@@ -392,7 +392,7 @@ export default function RegisterScreen() {
           <View
             style={styles.nimNotice}
             accessibilityRole="text"
-            accessibilityLabel="Pastikan NIM yang kamu daftarkan adalah NIM aktif dari kampus kamu"
+            accessibilityLabel="NIM belum diverifikasi oleh institusi kampus"
           >
             <Ionicons
               name="information-circle-outline"
@@ -401,7 +401,7 @@ export default function RegisterScreen() {
               importantForAccessibility="no"
             />
             <Text style={styles.nimNoticeText} importantForAccessibility="no">
-              Pastikan NIM adalah NIM aktif dari kampus kamu.
+              NIM disimpan pada profil, tetapi belum diverifikasi oleh institusi kampus.
             </Text>
           </View>
         </ScrollView>

@@ -1,13 +1,15 @@
 import { useUserProfile } from '@/context/UserProfileContext';
+import { useAuth } from '@/context/AuthContext';
 import { createProduct, uploadProductImage } from '@/services/sellServise';
+import { getProductById, updateProduct } from '@/services/productService';
+import { FACULTY_CATEGORIES } from '@/data/categories';
 import { useAppTheme } from '@/utils/appTheme';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Image,
     KeyboardAvoidingView,
     Platform,
@@ -19,8 +21,6 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const FACULTIES = ['FEB', 'Fakultas Teknik', 'Kedokteran', 'FISIP', 'MIPA', 'Umum'];
 
 const priceFormatter = new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -36,9 +36,11 @@ interface PickedImage {
 
 export default function JualScreen() {
     const router = useRouter();
+    const { productId } = useLocalSearchParams<{ productId?: string }>();
     const insets = useSafeAreaInsets();
     const { colors } = useAppTheme();
     const { displayName } = useUserProfile();
+    const { user } = useAuth();
 
     const [title, setTitle] = useState('');
     const [price, setPrice] = useState('');
@@ -47,6 +49,39 @@ export default function JualScreen() {
     const [location, setLocation] = useState('');
     const [image, setImage] = useState<PickedImage | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const [existingImageUrl, setExistingImageUrl] = useState('');
+    const [formError, setFormError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!productId) return;
+        let active = true;
+        getProductById(productId)
+            .then((product) => {
+                if (!active) return;
+                if (!product || product.sellerId !== user?.id) {
+                    setFormError('Barang tidak ditemukan atau bukan milik akun ini.');
+                    return;
+                }
+                setTitle(product.title);
+                setPrice(String(product.price));
+                setFaculty(product.faculty);
+                setCondition(product.condition);
+                setLocation(product.location);
+                setExistingImageUrl(product.imageUrl);
+            })
+            .catch((error: unknown) => {
+                if (active) {
+                    setFormError(
+                        error instanceof Error
+                            ? error.message
+                            : 'Gagal memuat data barang.',
+                    );
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [productId, user?.id]);
 
     const goBack = () => {
         if (router.canGoBack()) {
@@ -68,68 +103,73 @@ export default function JualScreen() {
             if (result.canceled) return;
             const asset = result.assets[0];
             if (!asset?.base64) {
-                Alert.alert('Foto tidak terbaca', 'Coba pilih foto lain.');
+                setFormError('Foto tidak terbaca. Coba pilih foto lain.');
                 return;
             }
+            setFormError(null);
             setImage({
                 uri: asset.uri,
                 base64: asset.base64,
                 mimeType: asset.mimeType ?? null,
             });
         } catch {
-            Alert.alert('Gagal membuka galeri', 'Izinkan akses foto di pengaturan lalu coba lagi.');
+            setFormError('Gagal membuka galeri. Periksa izin foto lalu coba lagi.');
         }
     };
 
     const handleSubmit = async () => {
         const priceNumber = parseInt(price, 10);
         if (title.trim().length < 3) {
-            Alert.alert('Nama barang belum lengkap', 'Isi nama barang minimal 3 huruf.');
+            setFormError('Isi nama barang minimal 3 huruf.');
             return;
         }
         if (!priceNumber || priceNumber <= 0) {
-            Alert.alert('Harga belum benar', 'Isi harga dengan angka lebih dari 0.');
+            setFormError('Isi harga dengan angka lebih dari 0.');
             return;
         }
         if (!faculty) {
-            Alert.alert('Fakultas belum dipilih', 'Pilih kategori fakultas untuk barang ini.');
+            setFormError('Pilih kategori fakultas untuk barang ini.');
             return;
         }
         if (!condition.trim()) {
-            Alert.alert('Kondisi belum diisi', 'Contoh: Mulus 90%.');
+            setFormError('Isi kondisi barang, contoh: Mulus 90%.');
             return;
         }
         if (!location.trim()) {
-            Alert.alert('Lokasi COD belum diisi', 'Contoh: Perpustakaan Pusat.');
+            setFormError('Isi usulan titik COD yang umum di area kampus.');
             return;
         }
-        if (!image) {
-            Alert.alert('Foto belum dipilih', 'Pilih satu foto barang dari galeri.');
-            return;
-        }
-
         setSubmitting(true);
         try {
-            const imageUrl = await uploadProductImage(image.base64, image.mimeType);
-            await createProduct({
-                title,
-                price: priceNumber,
-                facultyName: faculty,
-                conditionDesc: condition,
-                codLocation: location,
-                imageUrl,
-                sellerName: displayName || 'Mahasiswa',
-            });
-            Alert.alert(
-                'Berhasil',
-                'Barang sudah dipasang. Buka Beranda untuk melihatnya.',
-                [{ text: 'OK', onPress: goBack }],
-                { cancelable: false },
-            );
+            const imageUrl = image
+                ? await uploadProductImage(image.base64, image.mimeType)
+                : existingImageUrl;
+            if (productId) {
+                await updateProduct(productId, {
+                    title: title.trim(),
+                    price: priceNumber,
+                    faculty,
+                    condition: condition.trim(),
+                    location: location.trim(),
+                    imageUrl,
+                });
+            } else {
+                await createProduct({
+                    title,
+                    price: priceNumber,
+                    facultyName: faculty,
+                    conditionDesc: condition,
+                    codLocation: location,
+                    imageUrl,
+                    sellerName: displayName || 'Mahasiswa',
+                    sellerId: user?.id ?? '',
+                });
+            }
+            goBack();
         } catch (err) {
-            const message =
-                err instanceof Error ? err.message : 'Terjadi kesalahan. Coba lagi.';
-            Alert.alert('Gagal memasang barang', message);
+            setFormError(
+                err instanceof Error ? err.message : 'Terjadi kesalahan. Coba lagi.',
+            );
         } finally {
             setSubmitting(false);
         }
@@ -164,6 +204,7 @@ export default function JualScreen() {
                     style={styles.backButton}
                     accessibilityRole="button"
                     accessibilityLabel="Kembali"
+                    accessibilityHint="Kembali tanpa menyimpan perubahan"
                 >
                     <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
                 </Pressable>
@@ -180,7 +221,7 @@ export default function JualScreen() {
                 keyboardShouldPersistTaps="handled"
             >
                 {/* Foto */}
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Foto barang</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Foto barang (opsional)</Text>
                 <Pressable
                     onPress={pickImage}
                     disabled={submitting}
@@ -190,30 +231,47 @@ export default function JualScreen() {
                     ]}
                     accessibilityRole="button"
                     accessibilityLabel={image ? 'Ganti foto barang' : 'Pilih foto barang dari galeri'}
+                    accessibilityHint="Memilih gambar untuk diunggah bersama listing ke Supabase"
                 >
                     {image ? (
                         <Image source={{ uri: image.uri }} style={styles.photo} resizeMode="cover" />
+                    ) : existingImageUrl ? (
+                        <Image source={{ uri: existingImageUrl }} style={styles.photo} resizeMode="cover" />
                     ) : (
                         <View style={styles.photoPlaceholder}>
                             <Ionicons name="image-outline" size={32} color={colors.textMuted} />
                             <Text style={{ color: colors.textMuted, marginTop: 6 }}>
-                                Ketuk untuk memilih foto
+                                Ketuk untuk memilih foto; boleh dilewati
                             </Text>
                         </View>
                     )}
                 </Pressable>
+
+                {formError ? (
+                    <Text
+                        style={[styles.errorText, { color: colors.danger }]}
+                        accessibilityRole="alert"
+                    >
+                        {formError}
+                    </Text>
+                ) : null}
 
                 {/* Nama */}
                 <Text style={[styles.label, { color: colors.textSecondary }]}>Nama barang</Text>
                 <TextInput
                     style={inputStyle}
                     value={title}
-                    onChangeText={setTitle}
+                    onChangeText={(value) => {
+                        setTitle(value);
+                        setFormError(null);
+                    }}
                     placeholder="Contoh: Kalkulator Casio fx-991EX"
                     placeholderTextColor={colors.textMuted}
                     maxLength={80}
                     editable={!submitting}
                     accessibilityLabel="Nama barang"
+                    accessibilityRole="text"
+                    accessibilityHint="Masukkan nama barang yang ingin dijual"
                 />
 
                 {/* Harga */}
@@ -221,13 +279,18 @@ export default function JualScreen() {
                 <TextInput
                     style={inputStyle}
                     value={price}
-                    onChangeText={(t) => setPrice(t.replace(/[^0-9]/g, ''))}
+                    onChangeText={(t) => {
+                        setPrice(t.replace(/[^0-9]/g, ''));
+                        setFormError(null);
+                    }}
                     placeholder="Contoh: 75000"
                     placeholderTextColor={colors.textMuted}
                     keyboardType="number-pad"
                     maxLength={9}
                     editable={!submitting}
                     accessibilityLabel="Harga barang dalam rupiah"
+                    accessibilityRole="text"
+                    accessibilityHint="Masukkan harga dalam angka rupiah"
                 />
                 {price ? (
                     <Text style={{ color: colors.textMuted, marginTop: 4, fontSize: 12 }}>
@@ -238,22 +301,26 @@ export default function JualScreen() {
                 {/* Fakultas */}
                 <Text style={[styles.label, { color: colors.textSecondary }]}>Kategori fakultas</Text>
                 <View style={styles.chipRow}>
-                    {FACULTIES.map((f) => {
-                        const selected = faculty === f;
+                    {FACULTY_CATEGORIES.map((category) => {
+                        const selected = faculty === category.faculty;
                         return (
                             <Pressable
-                                key={f}
-                                onPress={() => setFaculty(f)}
+                                key={category.id}
+                                onPress={() => {
+                                    setFaculty(category.faculty);
+                                    setFormError(null);
+                                }}
                                 disabled={submitting}
                                 style={[
                                     styles.chip,
                                     {
-                                        backgroundColor: selected ? '#2563EB' : colors.surface,
-                                        borderColor: selected ? '#2563EB' : colors.border,
+                                        backgroundColor: selected ? colors.accent : colors.surface,
+                                        borderColor: selected ? colors.accent : colors.border,
                                     },
                                 ]}
                                 accessibilityRole="button"
-                                accessibilityLabel={`Fakultas ${f}`}
+                                accessibilityLabel={`Kategori ${category.name}`}
+                                accessibilityHint="Memilih fakultas untuk kategori barang"
                                 accessibilityState={{ selected }}
                             >
                                 <Text
@@ -263,7 +330,7 @@ export default function JualScreen() {
                                         fontSize: 13,
                                     }}
                                 >
-                                    {f}
+                                    {category.name}
                                 </Text>
                             </Pressable>
                         );
@@ -275,39 +342,58 @@ export default function JualScreen() {
                 <TextInput
                     style={inputStyle}
                     value={condition}
-                    onChangeText={setCondition}
+                    onChangeText={(value) => {
+                        setCondition(value);
+                        setFormError(null);
+                    }}
                     placeholder="Contoh: Mulus 90%"
                     placeholderTextColor={colors.textMuted}
                     maxLength={40}
                     editable={!submitting}
                     accessibilityLabel="Kondisi barang"
+                    accessibilityRole="text"
+                    accessibilityHint="Jelaskan kondisi barang secara singkat"
                 />
 
-                {/* Lokasi COD */}
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Lokasi COD di kampus</Text>
+                {/* Usulan titik COD */}
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Usulan titik COD</Text>
+                <Text style={[styles.locationHelper, { color: colors.textMuted }]}>
+                    Pilih area umum dan ramai, bukan alamat rumah. Titik dan waktu
+                    final bisa disepakati lagi lewat chat.
+                </Text>
                 <TextInput
                     style={inputStyle}
                     value={location}
-                    onChangeText={setLocation}
-                    placeholder="Contoh: Perpustakaan Pusat"
+                    onChangeText={(value) => {
+                        setLocation(value);
+                        setFormError(null);
+                    }}
+                    placeholder="Contoh: lobi fakultas atau kantin utama"
                     placeholderTextColor={colors.textMuted}
                     maxLength={60}
                     editable={!submitting}
-                    accessibilityLabel="Lokasi COD di kampus"
+                    accessibilityLabel="Usulan titik COD"
+                    accessibilityRole="text"
+                    accessibilityHint="Masukkan area umum di kampus sebagai titik COD awal"
                 />
 
                 {/* Tombol */}
                 <Pressable
                     onPress={handleSubmit}
                     disabled={submitting}
-                    style={[styles.submitButton, submitting && { opacity: 0.7 }]}
+                    style={[
+                        styles.submitButton,
+                        { backgroundColor: colors.accent },
+                        submitting && { opacity: 0.7 },
+                    ]}
                     accessibilityRole="button"
-                    accessibilityLabel="Pasang barang untuk dijual"
+                    accessibilityLabel={productId ? 'Simpan perubahan barang' : 'Pasang barang untuk dijual'}
+                    accessibilityHint={productId ? 'Menyimpan perubahan listing ke Supabase' : 'Mengunggah listing baru ke Supabase'}
                 >
                     {submitting ? (
                         <ActivityIndicator color="#FFFFFF" />
                     ) : (
-                        <Text style={styles.submitText}>Pasang Barang</Text>
+                        <Text style={styles.submitText}>{productId ? 'Simpan Perubahan' : 'Pasang Barang'}</Text>
                     )}
                 </Pressable>
             </ScrollView>
@@ -333,6 +419,7 @@ const styles = StyleSheet.create({
     headerTitle: { fontSize: 18, fontWeight: '700', marginLeft: 4 },
     content: { padding: 16 },
     label: { fontSize: 13, fontWeight: '600', marginTop: 16, marginBottom: 6 },
+    locationHelper: { fontSize: 12, lineHeight: 18, marginBottom: 8 },
     input: {
         borderWidth: 1,
         borderRadius: 10,
@@ -361,11 +448,11 @@ const styles = StyleSheet.create({
     },
     submitButton: {
         marginTop: 24,
-        backgroundColor: '#2563EB',
         borderRadius: 12,
         minHeight: 48,
         alignItems: 'center',
         justifyContent: 'center',
     },
     submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+    errorText: { marginTop: 12, fontSize: 13, fontWeight: '600' },
 });
