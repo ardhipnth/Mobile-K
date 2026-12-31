@@ -77,7 +77,7 @@ Salin `.env.example` menjadi `.env`, lalu isi URL HTTPS project Supabase dan pub
 
 ## Video Marketing & Pameran
 
-Instagram (publik, tag `gitkarya.rajatransform.com`):ttps://www.instagram.com/reel/DhSR1YkuqUUaXidbZg3DJM6BF2GRd0OFqN6qTw0/?evlk=eDlrOWttaTg4ZTZ4
+Instagram (publik, tag `gitkarya.rajatransform.com`): https://www.instagram.com/reel/DhSR1YkuqUUaXidbZg3DJM6BF2GRd0OFqN6qTw0/?evlk=eDlrOWttaTg4ZTZ4
 
 ## Rilis
 
