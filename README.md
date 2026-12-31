@@ -81,9 +81,9 @@ Instagram (publik, tag `gitkarya.rajatransform.com`): https://www.instagram.com/
 
 ## Rilis
 
-APK dan `web-dist.zip` akan tersedia setelah rilis GitHub dibuat:
+Unduh dari GitHub Releases:
 
 - [Unduh app.apk](https://github.com/ardhipnth/Mobile-K/releases/latest/download/app.apk)
 - [Unduh web-dist.zip](https://github.com/ardhipnth/Mobile-K/releases/latest/download/web-dist.zip)
 
-Profil EAS `preview` dikonfigurasi untuk APK internal. Build EAS dan pembuatan Release belum dijalankan.
+Profil EAS `preview` dikonfigurasi untuk APK internal.
