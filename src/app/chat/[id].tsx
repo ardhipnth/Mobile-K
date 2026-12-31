@@ -279,7 +279,7 @@ export default function ChatThreadScreen() {
       <StatusBar barStyle={colors.statusBarStyle} />
       <KeyboardAvoidingView
         style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
         <View

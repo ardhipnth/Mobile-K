@@ -543,23 +543,6 @@ export default function ProductDetailsScreen() {
                 </Text>
               </Pressable>
 
-              <Pressable
-                style={[
-                  styles.actionButton,
-                  { backgroundColor: colors.accent },
-                  openingChat && styles.disabled,
-                ]}
-                onPress={() => void handleChatWithSeller()}
-                disabled={openingChat}
-                accessibilityRole="button"
-                accessibilityLabel={`Ajukan nego atau beli ${product.title}`}
-                accessibilityHint="Membuka chat dengan penjual untuk negosiasi dan jadwal COD"
-                accessibilityState={{ disabled: openingChat, busy: openingChat }}
-              >
-                <Text style={styles.actionText}>
-                  {openingChat ? 'Membuka chat…' : 'Ajukan Nego / Beli'}
-                </Text>
-              </Pressable>
             </View>
           )}
         </View>
