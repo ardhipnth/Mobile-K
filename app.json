@@ -3,7 +3,7 @@
     "name": "KampusMarket",
     "slug": "Project_Mobile",
     "version": "1.0.0",
-    "description": "Marketplace offline-first untuk jual beli barang bekas antar mahasiswa satu kampus.",
+    "description": "Marketplace untuk jual beli barang bekas antar mahasiswa satu kampus.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "projectmobile",
@@ -57,6 +57,10 @@
       "eas": {
         "projectId": "c2c0bd1d-f37f-4278-8407-0f2382929f16"
       }
+    },
+    "splash": {
+      "image": "./assets/splash.png",
+      "backgroundColor": "#0F766E"
     }
   }
 }

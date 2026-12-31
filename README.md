@@ -75,9 +75,9 @@ Salin `.env.example` menjadi `.env`, lalu isi URL HTTPS project Supabase dan pub
 
 ![Preview web KampusMarket](./docs/screenshots/kampusmarket-web.png)
 
-## Video demo
+## Video Marketing & Pameran
 
-Belum dipublikasikan. Video 30–90 detik perlu diunggah ke Instagram publik dan diberi tag `gitkarya.rajatransform.com`.
+Instagram (publik, tag `gitkarya.rajatransform.com`):ttps://www.instagram.com/reel/DhSR1YkuqUUaXidbZg3DJM6BF2GRd0OFqN6qTw0/?evlk=eDlrOWttaTg4ZTZ4
 
 ## Rilis
 
