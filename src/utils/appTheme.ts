@@ -1,10 +1,11 @@
 /**
  * appTheme.ts — Utilitas tema Terang/Gelap KampusMarket
  *
- * Menyediakan palet warna terang/gelap bernuansa biru dan emerald KampusMarket.
+ * Palet terang diselaraskan dengan constants/theme.ts (#F5F7FA, #FFFFFF, #2563EB).
  */
 
 import { useUserProfile, type ThemeMode } from '@/context/UserProfileContext';
+import { THEME_PALETTE } from '@/constants/theme';
 
 export interface AppThemeColors {
   background: string;
@@ -15,9 +16,11 @@ export interface AppThemeColors {
   textSecondary: string;
   textMuted: string;
   accent: string;
+  accentPressed: string;
   accentSoft: string;
   accentBorder: string;
   accentText: string;
+  star: string;
   inputBg: string;
   inputBorder: string;
   danger: string;
@@ -27,22 +30,24 @@ export interface AppThemeColors {
 }
 
 const LIGHT_COLORS: AppThemeColors = {
-  background: '#F4F6F9',
-  surface: '#FFFFFF',
-  surfaceMuted: '#F1F5F9',
-  border: '#E2E8F0',
-  textPrimary: '#0F172A',
+  background: THEME_PALETTE.background,
+  surface: THEME_PALETTE.surface,
+  surfaceMuted: THEME_PALETTE.surfaceMuted,
+  border: THEME_PALETTE.border,
+  textPrimary: THEME_PALETTE.textPrimary,
   textSecondary: '#475569',
-  textMuted: '#64748B',
-  accent: '#2563EB',
-  accentSoft: '#EFF6FF',
-  accentBorder: '#BFDBFE',
-  accentText: '#2563EB',
-  inputBg: '#F8FAFC',
-  inputBorder: '#CBD5E1',
-  danger: '#DC2626',
-  dangerBg: '#FEF2F2',
-  dangerBorder: '#FCA5A5',
+  textMuted: THEME_PALETTE.textSecondary,
+  accent: THEME_PALETTE.primary,
+  accentPressed: THEME_PALETTE.primaryPressed,
+  accentSoft: THEME_PALETTE.primaryTint,
+  accentBorder: THEME_PALETTE.primaryBorder,
+  accentText: THEME_PALETTE.primary,
+  star: THEME_PALETTE.star,
+  inputBg: THEME_PALETTE.surface,
+  inputBorder: THEME_PALETTE.border,
+  danger: THEME_PALETTE.danger,
+  dangerBg: THEME_PALETTE.dangerBg,
+  dangerBorder: THEME_PALETTE.dangerBorder,
   statusBarStyle: 'dark-content',
 };
 
@@ -55,9 +60,11 @@ const DARK_COLORS: AppThemeColors = {
   textSecondary: '#CBD5E1',
   textMuted: '#94A3B8',
   accent: '#2563EB',
-  accentSoft: '#172554',
-  accentBorder: '#1D4ED8',
-  accentText: '#60A5FA',
+  accentPressed: '#1D4ED8',
+  accentSoft: '#1E3A8A',
+  accentBorder: '#3B82F6',
+  accentText: '#93C5FD',
+  star: '#FBBF24',
   inputBg: '#0F172A',
   inputBorder: '#475569',
   danger: '#F87171',

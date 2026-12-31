@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/utils/appTheme';
 
 export type TabKey = 'beranda' | 'jual' | 'chat' | 'profil';
@@ -15,6 +16,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onTabPress,
 }) => {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <View
@@ -23,6 +25,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
+          paddingBottom: Math.max(insets.bottom, 8),
         },
       ]}
       accessibilityRole="tablist"

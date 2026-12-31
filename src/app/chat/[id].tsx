@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -90,6 +91,18 @@ export default function ChatThreadScreen() {
       );
     }, [id, loadConversation, userId]),
   );
+
+  // Scroll ke pesan terakhir saat keyboard muncul agar area ketik & pesan terbaru tetap terlihat
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   const appendSentMessage = (message: ChatMessage) => {
     setConversation((current) => {
@@ -266,7 +279,8 @@ export default function ChatThreadScreen() {
       <StatusBar barStyle={colors.statusBarStyle} />
       <KeyboardAvoidingView
         style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
         <View
           style={[
@@ -344,6 +358,7 @@ export default function ChatThreadScreen() {
               data={conversation?.messages ?? []}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.messages}
+              keyboardShouldPersistTaps="handled"
               onContentSizeChange={() =>
                 listRef.current?.scrollToEnd({ animated: true })
               }

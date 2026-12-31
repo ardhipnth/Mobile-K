@@ -1,7 +1,13 @@
 import { BottomNav, TabKey } from '@/components/BottomNav';
+import { KampusMascot } from '@/components/KampusMascot';
 import { ProductCard, ProductItem } from '@/components/ProductCard';
 import { StateView } from '@/components/StateView';
-import { useAuth } from '@/context/AuthContext';
+import { CAMPUS_NAME, UMM_FILTER_LOCATIONS } from '@/constants/campus';
+import {
+  BRAND_INFO,
+  MARKET_CATEGORIES,
+  matchesMarketCategory,
+} from '@/constants/theme';
 import { useUserProfile } from '@/context/UserProfileContext';
 import { getProducts } from '@/services/productService';
 import {
@@ -17,11 +23,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Platform,
+  Modal,
   Pressable,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -32,12 +40,42 @@ export type RequestStatus = 'loading' | 'success' | 'error' | 'empty';
 // Dibuat sekali di level modul supaya identitas fungsinya tidak berubah antar render.
 const keyById = (item: { id: string }) => item.id;
 
+// Contoh fallback sesuai gaya desain bila backend belum memiliki data barang
+const FALLBACK_DEMO_PRODUCTS: Product[] = [
+  {
+    id: 'demo-1',
+    title: 'Cincin Punk',
+    price: 100000,
+    faculty: 'Fashion',
+    condition: 'Mulus',
+    location: 'Gazebo GKB 4',
+    imageUrl: '',
+    sellerName: 'Mahasiswa UMM',
+    isNIMVerified: true,
+  },
+  {
+    id: 'demo-2',
+    title: 'Kalasan Enak / Paket Nasi',
+    price: 80000,
+    faculty: 'Jasa',
+    condition: 'Ready',
+    location: 'Gazebo GKB 3',
+    imageUrl: '',
+    sellerName: 'Mahasiswa UMM',
+    isNIMVerified: true,
+  },
+];
+
 export default function HomeScreen() {
-  const { logout, user } = useAuth();
   const { displayName } = useUserProfile();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const router = useRouter();
   const [currentTab, setCurrentTab] = useState<TabKey>('beranda');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<string>('Semua Area UMM');
+  const [locationModalVisible, setLocationModalVisible] = useState(false);
+  const [allProductsModalVisible, setAllProductsModalVisible] = useState(false);
 
   // ── State data produk dari API & status request ─────────────────────────────
   const [products, setProducts] = useState<Product[]>([]);
@@ -46,52 +84,38 @@ export default function HomeScreen() {
 
   // ── State wishlist (Set product_id untuk status ikon hati) ──────────────────
   const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(new Set());
-  // Salinan terbaru wishlistedIds, supaya handler tidak berganti identitas tiap wishlist berubah.
-  const wishlistedIdsRef = useRef(wishlistedIds);
+  const wishlistedIdsRef = useRef<Set<string>>(wishlistedIds);
+  const pendingWishlistRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     wishlistedIdsRef.current = wishlistedIds;
   }, [wishlistedIds]);
 
-  const pendingWishlistRef = useRef<Set<string>>(new Set());
+  const { width } = useWindowDimensions();
 
-  // Dimensi jendela untuk tata letak responsif tanpa hardcode lebar piksel
-  const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
-
-  // Menentukan jumlah kolom secara responsif:
-  // - HP mode portrait (< 600px): 2 kolom
-  // - Layar sedang (HP mode landscape & tablet portrait, 600px - 899px): 3 kolom
-  // - Layar lebar (tablet landscape & desktop, >= 900px): 4 kolom
   const numColumns = useMemo(() => {
     if (width >= 900) return 4;
     if (width >= 600) return 3;
     return 2;
   }, [width]);
 
-  // Padding horizontal responsif agar proporsional di HP maupun layar lebar/tablet
   const horizontalPadding = useMemo(() => {
     if (width >= 900) return 32;
     if (width >= 600) return 24;
     return 16;
   }, [width]);
 
-  // Tinggi banner responsif: lebih ramping di mode landscape HP agar tidak menutupi layar
-  const bannerHeight = useMemo(() => {
-    if (isLandscape && height < 500) return 120;
-    if (width >= 900) return 180;
-    return 160;
-  }, [isLandscape, height, width]);
-
-  // ── Fetch produk dari API dengan penanganan semua kondisi request ───────────
+  // ── Fetch produk dari API dengan fallback demo bila kosong ──────────────────
   const fetchProducts = useCallback(async () => {
     setStatus('loading');
     setErrorMessage('');
     try {
       const data = await getProducts();
-      setProducts(data);
       if (!data || data.length === 0) {
-        setStatus('empty');
+        setProducts(FALLBACK_DEMO_PRODUCTS);
+        setStatus('success');
       } else {
+        setProducts(data);
         setStatus('success');
       }
     } catch (err) {
@@ -102,7 +126,6 @@ export default function HomeScreen() {
         setErrorMessage('Terjadi kesalahan yang tidak diketahui.');
       }
     } finally {
-      // Memastikan loading selalu berhenti walau terjadi error tak terduga
       setStatus((prev) => (prev === 'loading' ? 'error' : prev));
     }
   }, []);
@@ -116,134 +139,118 @@ export default function HomeScreen() {
   // Muat ulang wishlist setiap kali layar beranda kembali aktif.
   useFocusEffect(
     useCallback(() => {
-    const controller = new AbortController();
+      const controller = new AbortController();
 
-    async function loadWishlistIds() {
-      try {
-        const ids = await fetchWishlistProductIds(controller.signal);
-        setWishlistedIds(ids);
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-        // Error wishlist awal tidak menghalangi tampilan produk beranda
-        const msg =
-          err instanceof Error ? err.message : 'Gagal memuat status wishlist.';
-        Alert.alert('Info Wishlist', msg);
+      async function loadWishlistIds() {
+        try {
+          const ids = await fetchWishlistProductIds(controller.signal);
+          setWishlistedIds(ids);
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
       }
-    }
 
-    loadWishlistIds();
+      void loadWishlistIds();
 
-    return () => {
-      controller.abort();
-    };
+      return () => {
+        controller.abort();
+      };
     }, []),
   );
 
-  // ── Handler toggle wishlist (optimistic update + rollback + abaikan 409) ───
-  const handleToggleWishlist = useCallback(
-    async (productId: string) => {
-      if (pendingWishlistRef.current.has(productId)) return;
-      pendingWishlistRef.current.add(productId);
-
-      const wasWishlisted = wishlistedIdsRef.current.has(productId);
-
-      // Optimistic update: ikon langsung berubah saat ditekan
+  // ── Handler toggle wishlist (optimistic update + rollback) ─────────────────
+  const handleToggleWishlist = useCallback(async (productId: string) => {
+    if (productId.startsWith('demo-')) {
       setWishlistedIds((prev) => {
         const next = new Set(prev);
-        if (wasWishlisted) {
-          next.delete(productId);
-        } else {
-          next.add(productId);
-        }
+        if (next.has(productId)) next.delete(productId);
+        else next.add(productId);
         return next;
       });
+      return;
+    }
 
-      try {
-        if (wasWishlisted) {
-          await removeFromWishlist(productId);
-        } else {
-          await addToWishlist(productId);
-        }
-      } catch (err) {
-        // Rollback ke status sebelum ditekan bila request gagal
-        setWishlistedIds((prev) => {
-          const rollback = new Set(prev);
-          if (wasWishlisted) {
-            rollback.add(productId);
-          } else {
-            rollback.delete(productId);
-          }
-          return rollback;
-        });
+    if (pendingWishlistRef.current.has(productId)) return;
+    pendingWishlistRef.current.add(productId);
 
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Gagal memperbarui wishlist. Silakan coba lagi.';
-        Alert.alert('Wishlist Gagal', msg);
-      } finally {
-        pendingWishlistRef.current.delete(productId);
+    const wasWishlisted = wishlistedIdsRef.current.has(productId);
+
+    setWishlistedIds((prev) => {
+      const next = new Set(prev);
+      if (wasWishlisted) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+
+    try {
+      if (wasWishlisted) {
+        await removeFromWishlist(productId);
+      } else {
+        await addToWishlist(productId);
       }
-    },
-    []
-  );
+    } catch (err) {
+      setWishlistedIds((prev) => {
+        const rollback = new Set(prev);
+        if (wasWishlisted) rollback.add(productId);
+        else rollback.delete(productId);
+        return rollback;
+      });
 
-  // ── Handler interaksi ──────────────────────────────────────────────────────
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui wishlist. Silakan coba lagi.';
+      Alert.alert('Wishlist Gagal', msg);
+    } finally {
+      pendingWishlistRef.current.delete(productId);
+    }
+  }, []);
+
   const handleSellPress = () => {
     setCurrentTab('beranda');
     router.push('/jual' as any);
   };
 
-  const handleLogout = () => {
-    const logoutAndReturn = async () => {
-      try {
-        await logout();
-        router.replace('/(auth)/login' as any);
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : 'Silakan coba lagi.';
-        if (Platform.OS === 'web' && typeof window !== 'undefined') {
-          window.alert(`Gagal keluar: ${message}`);
-        } else {
-          Alert.alert('Gagal keluar', message);
-        }
+  const handleProductPress = useCallback(
+    (product: ProductItem) => {
+      if (product.id.startsWith('demo-')) {
+        Alert.alert(
+          product.title,
+          `Contoh barang demo (${product.location}). Tambahkan barang asli lewat tombol Jual (+) untuk membuka halaman detail Supabase.`,
+        );
+        return;
       }
-    };
+      router.push(`/barang/${encodeURIComponent(product.id)}` as any);
+    },
+    [router],
+  );
 
-    if (Platform.OS === 'web') {
-      if (
-        typeof window !== 'undefined' &&
-        window.confirm('Apakah kamu yakin ingin keluar dari KampusMarket?')
-      ) {
-        void logoutAndReturn();
-      }
-      return;
-    }
+  // Filter produk berdasarkan pencarian, kategori pastel, dan titik area UMM
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const isAllUMM = selectedLocation === 'Semua Area UMM';
+    const locKeyword = selectedLocation.toLowerCase();
 
-    Alert.alert(
-      'Keluar Akun',
-      'Apakah kamu yakin ingin keluar dari KampusMarket?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Keluar',
-          style: 'destructive',
-          onPress: () => void logoutAndReturn(),
-        },
-      ]
-    );
-  };
+    return products.filter((item) => {
+      const matchesQuery =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.faculty.toLowerCase().includes(q) ||
+        item.location.toLowerCase().includes(q);
+      const matchesCat =
+        !selectedCategory ||
+        matchesMarketCategory(`${item.faculty} ${item.title}`, selectedCategory);
+      const matchesLoc =
+        isAllUMM || item.location.toLowerCase().includes(locKeyword);
 
-  const handleProductPress = useCallback((product: ProductItem) => {
-    router.push(`/barang/${encodeURIComponent(product.id)}` as any);
-  }, [router]);
+      return matchesQuery && matchesCat && matchesLoc;
+    });
+  }, [products, searchQuery, selectedCategory, selectedLocation]);
 
-  // Placeholder transparan agar kartu barang pada baris terakhir tidak melar (flex: 1)
-  // dan lebarnya tetap konsisten dengan kolom di atasnya
   const paddedProducts = useMemo(() => {
-    if (products.length === 0) return [];
-    const remainder = products.length % numColumns;
-    if (remainder === 0) return products;
+    if (filteredProducts.length === 0) return [];
+    const remainder = filteredProducts.length % numColumns;
+    if (remainder === 0) return filteredProducts;
     const dummyCount = numColumns - remainder;
     const dummies: ProductItem[] = Array.from({ length: dummyCount }, (_, i) => ({
       id: `__dummy_${i}`,
@@ -255,25 +262,53 @@ export default function HomeScreen() {
       sellerName: '',
       imageUrl: '',
     }));
-    return [...products, ...dummies];
-  }, [products, numColumns]);
+    return [...filteredProducts, ...dummies];
+  }, [filteredProducts, numColumns]);
+
+  const hasActiveFilter =
+    searchQuery.trim().length > 0 ||
+    selectedCategory !== null ||
+    selectedLocation !== 'Semua Area UMM';
+
+  const headerLocationLabel =
+    selectedLocation === 'Semua Area UMM' ? CAMPUS_NAME : selectedLocation;
+
+  const userDisplayName = displayName?.trim() || 'Mahasiswa UMM';
 
   // Komponen Header dan Bagian Atas FlatList
   const renderListHeader = () => (
     <View style={[styles.headerContentWrapper, { paddingHorizontal: horizontalPadding }]}>
-      {/* 1. Header: Nama App + Ikon Cari */}
+      {/* 1. Top Header Bar */}
       <View style={styles.appHeader}>
-        <View style={styles.brandContainer}>
-          <View style={[styles.brandIconWrapper, { backgroundColor: colors.accentSoft }]}>
-            <Ionicons name="school" size={22} color={colors.accentText} />
-          </View>
-          <View>
-            <Text style={[styles.appName, { color: colors.accentText }]}>KampusMarket</Text>
-            <Text style={[styles.appTagline, { color: colors.textSecondary }]}>Pasar Mahasiswa Satu Kampus</Text>
-          </View>
-        </View>
+        <Pressable
+          style={styles.locationHeaderBtn}
+          onPress={() => setLocationModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Area lokasi saat ini ${headerLocationLabel}. Ketuk untuk ganti area Kampus 3 UMM`}
+          accessibilityHint="Membuka daftar pilihan lokasi COD di Kampus 3 UMM"
+        >
+          <Ionicons
+            name="location"
+            size={18}
+            color={colors.accentText}
+            importantForAccessibility="no"
+          />
+          <Text
+            style={[styles.locationHeaderTitle, { color: colors.textPrimary }]}
+            numberOfLines={1}
+            importantForAccessibility="no"
+          >
+            {headerLocationLabel}
+          </Text>
+          <Ionicons
+            name="chevron-down"
+            size={15}
+            color={colors.textMuted}
+            importantForAccessibility="no"
+          />
+        </Pressable>
 
-        {/* Notifikasi + Logout */}
+        {/* Kanan: Notifikasi (lonceng) & Akun/Info melingkar */}
         <View style={styles.headerActions}>
           <Pressable
             style={({ pressed }) => [
@@ -283,10 +318,10 @@ export default function HomeScreen() {
             ]}
             onPress={() => router.push('/notifikasi' as any)}
             accessibilityRole="button"
-            accessibilityLabel="Atur notifikasi balasan chat"
-            accessibilityHint="Membuka pengaturan notifikasi push untuk pesan baru"
+            accessibilityLabel="Notifikasi"
+            accessibilityHint="Membuka pengaturan dan status notifikasi"
           >
-            <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
+            <Ionicons name="notifications-outline" size={20} color={colors.textPrimary} />
           </Pressable>
 
           <Pressable
@@ -295,121 +330,245 @@ export default function HomeScreen() {
               { backgroundColor: colors.surface, borderColor: colors.border },
               pressed && styles.buttonPressed,
             ]}
-            onPress={handleLogout}
+            onPress={() => router.push('/(tabs)/profile' as any)}
             accessibilityRole="button"
-            accessibilityLabel="Keluar dari akun"
-            accessibilityHint="Ketuk untuk keluar dari sesi KampusMarket dan kembali ke halaman login"
+            accessibilityLabel="Akun dan Profil"
+            accessibilityHint="Membuka halaman profil dan pengaturan akun"
           >
-            <Ionicons name="log-out-outline" size={22} color={colors.danger} />
+            <Ionicons name="person-circle-outline" size={22} color={colors.textPrimary} />
           </Pressable>
         </View>
       </View>
 
-      {/* 2. Judul Sambutan & 3. Teks Informasi Singkat */}
-      <View style={styles.welcomeSection}>
-        <Text style={[styles.welcomeTitle, { color: colors.textPrimary }]}>
-          Halo, {displayName}! 👋
-        </Text>
-        <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-          Temukan dan jual barang bekas kebutuhan kuliah secara aman antar teman satu almamater.
-        </Text>
-
-        {/* NIM Verified Badge Info */}
+      {/* 2. Bar Pencarian Rounded Penuh & Tombol Filter */}
+      <View style={styles.searchRow}>
         <View
           style={[
-            styles.nimNoticeBadge,
-            { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
+            styles.searchInputWrapper,
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
-          accessibilityRole="text"
-          accessibilityLabel={
-            user?.isNIMVerified
-              ? 'Khusus mahasiswa dengan NIM terverifikasi'
-              : 'Akun Supabase; NIM belum diverifikasi kampus'
-          }
         >
           <Ionicons
-            name="shield-checkmark"
-            size={16}
-            color={colors.accentText}
+            name="search"
+            size={18}
+            color={colors.textMuted}
             importantForAccessibility="no"
           />
-          <Text
-            style={[styles.nimNoticeText, { color: colors.accentText }]}
-            importantForAccessibility="no"
-          >
-            {user?.isNIMVerified
-              ? 'Mahasiswa dengan NIM terverifikasi'
-              : 'Akun Supabase · NIM belum diverifikasi'}
-          </Text>
+          <TextInput
+            style={[styles.searchInput, { color: colors.textPrimary }]}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Cari buku, laptop, perlengkapan kos..."
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="search"
+            accessibilityLabel="Cari buku, laptop, perlengkapan kos"
+            accessibilityRole="search"
+          />
+          {searchQuery.length > 0 && (
+            <Pressable
+              onPress={() => setSearchQuery('')}
+              style={styles.clearSearchBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus kata kunci pencarian"
+              accessibilityHint="Mengosongkan kolom pencarian"
+            >
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </Pressable>
+          )}
         </View>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.filterButton,
+            {
+              backgroundColor:
+                selectedLocation !== 'Semua Area UMM'
+                  ? colors.accentSoft
+                  : colors.surface,
+              borderColor:
+                selectedLocation !== 'Semua Area UMM'
+                  ? colors.accent
+                  : colors.border,
+            },
+            pressed && styles.buttonPressed,
+          ]}
+          onPress={() => setLocationModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Filter area Kampus 3 UMM"
+          accessibilityHint="Membuka pilihan area COD Kampus 3 UMM"
+        >
+          <Ionicons
+            name="options-outline"
+            size={20}
+            color={
+              selectedLocation !== 'Semua Area UMM'
+                ? colors.accentText
+                : colors.textPrimary
+            }
+          />
+        </Pressable>
       </View>
 
-      {/* 4. Banner Gambar (Tinggi responsif di portrait/landscape) */}
+      {/* 3. Hero Banner Card + Maskot Ceria */}
       <View
-        style={[styles.bannerContainer, { height: bannerHeight }]}
-        accessibilityLabel="Bursa Buku dan Alat Praktikum Semester Baru"
+        style={[
+          styles.heroBanner,
+          {
+            backgroundColor: colors.accentSoft,
+            borderColor: colors.accentBorder,
+          },
+        ]}
+        accessibilityRole="text"
+        accessibilityLabel={`${BRAND_INFO.name} Pasar Khusus Mahasiswa. Halo, ${userDisplayName}. Jual beli aman sesama anak kampus. ${BRAND_INFO.verificationLabel}.`}
       >
-        <View style={styles.bannerArtwork} importantForAccessibility="no">
-          <Ionicons name="school-outline" size={108} color="rgba(255,255,255,0.16)" />
-          <Ionicons name="book-outline" size={64} color="rgba(255,255,255,0.24)" />
-        </View>
-        {/* Overlay Banner */}
-        <View style={styles.bannerOverlay}>
-          <View style={styles.bannerPill}>
-            <Text style={styles.bannerPillText}>HEMAT AWAL SEMESTER</Text>
-          </View>
-          <Text style={styles.bannerHeading}>Bursa Buku & Alat Praktikum</Text>
-          <Text style={styles.bannerSubtitle}>
-            Hemat hingga 70% dari harga baru. COD langsung di koridor kampus!
+        <View style={styles.heroTextCol} importantForAccessibility="no">
+          <Text style={[styles.heroTitle, { color: colors.textPrimary }]}>
+            KampusMarket - Pasar Khusus Mahasiswa
           </Text>
+          <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
+            Halo, {userDisplayName}! Jual beli aman sesama anak kampus.
+          </Text>
+          <View
+            style={[
+              styles.nimNoticeBadge,
+              {
+                backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                borderColor: colors.accentBorder,
+              },
+            ]}
+          >
+            <Ionicons
+              name="shield-checkmark"
+              size={14}
+              color={colors.accentText}
+              importantForAccessibility="no"
+            />
+            <Text
+              style={[styles.nimNoticeText, { color: colors.accentText }]}
+              numberOfLines={1}
+            >
+              {BRAND_INFO.verificationLabel}
+            </Text>
+          </View>
         </View>
+
+        <KampusMascot size={76} />
       </View>
 
-      {/* 5. Tombol "Jual Barang" (CTA Utama) */}
-      <Pressable
-        style={({ pressed }) => [
-          styles.ctaButton,
-          { backgroundColor: colors.accent, shadowColor: colors.accent },
-          width >= 900 && styles.ctaButtonWide,
-          pressed && styles.buttonPressed,
-        ]}
-        onPress={handleSellPress}
-        accessibilityRole="button"
-        accessibilityLabel="Jual Barang Sekarang"
-        accessibilityHint="Navigasi ke formulir untuk mengunggah iklan barang bekas Anda"
-      >
-        <Ionicons name="add-circle" size={24} color="#FFFFFF" importantForAccessibility="no" />
-        <Text style={styles.ctaButtonText} importantForAccessibility="no">Jual Barang Sekarang</Text>
-      </Pressable>
+      {/* 4. Kategori Horizontal (Squircle Pastel, Label 1 Kata) */}
+      <View style={styles.categoriesSection}>
+        <FlatList
+          horizontal
+          data={MARKET_CATEGORIES}
+          keyExtractor={(item) => item.id}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoryListContent}
+          renderItem={({ item }) => {
+            const isSelected = selectedCategory === item.id;
+            return (
+              <Pressable
+                style={styles.categoryItem}
+                onPress={() =>
+                  setSelectedCategory((prev) => (prev === item.id ? null : item.id))
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`Kategori ${item.label}`}
+                accessibilityHint={
+                  isSelected
+                    ? `Ketuk untuk menghapus filter ${item.label}`
+                    : `Ketuk untuk menyaring barang ${item.label}`
+                }
+                accessibilityState={{ selected: isSelected }}
+              >
+                <View
+                  style={[
+                    styles.categorySquircle,
+                    {
+                      backgroundColor: isSelected
+                        ? colors.accent
+                        : isDark
+                          ? colors.surface
+                          : item.pastelBg,
+                      borderColor: isSelected ? colors.accent : 'transparent',
+                      borderWidth: isSelected ? 2 : 0,
+                    },
+                  ]}
+                  importantForAccessibility="no"
+                >
+                  <Ionicons
+                    name={item.icon}
+                    size={22}
+                    color={isSelected ? '#FFFFFF' : item.iconColor}
+                    importantForAccessibility="no"
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.categoryItemLabel,
+                    { color: isSelected ? colors.accentText : colors.textPrimary },
+                  ]}
+                  numberOfLines={1}
+                  importantForAccessibility="no"
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          }}
+        />
+      </View>
 
-      {/* Barang terbaru */}
+      {/* 5. Header Seksi: Terbaru di UMM */}
       <View style={styles.sectionContainer}>
         <View style={styles.sectionHeaderRow}>
-          <View>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Barang Terbaru di Kampus</Text>
-            <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
-              Unggahan paling anyar dari mahasiswa sekitarmu
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            Terbaru di UMM
+          </Text>
+          <Pressable
+            onPress={() => {
+              if (hasActiveFilter) {
+                setSelectedCategory(null);
+                setSearchQuery('');
+                setSelectedLocation('Semua Area UMM');
+              } else {
+                setAllProductsModalVisible(true);
+              }
+            }}
+            style={styles.seeAllBtn}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hasActiveFilter ? 'Reset filter dan lihat semua' : 'Lihat Semua barang'
+            }
+            accessibilityHint={
+              hasActiveFilter
+                ? 'Menghapus semua filter aktif'
+                : 'Membuka daftar seluruh barang yang tersedia di UMM'
+            }
+          >
+            <Text
+              style={[styles.seeAllText, { color: colors.accentText }]}
+              importantForAccessibility="no"
+            >
+              {hasActiveFilter ? 'Reset Filter' : 'Lihat Semua'}
             </Text>
-          </View>
-          <View style={[styles.itemCountBadge, { backgroundColor: colors.surfaceMuted }]}>
-            <Text style={[styles.itemCountText, { color: colors.textSecondary }]}>
-              {products.length} Barang
-            </Text>
-          </View>
+            <Ionicons
+              name="chevron-forward"
+              size={14}
+              color={colors.accentText}
+              importantForAccessibility="no"
+            />
+          </Pressable>
         </View>
       </View>
     </View>
   );
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['top']}>
       <StatusBar barStyle={colors.statusBarStyle} />
 
-      {/* Screen Wrapper */}
       <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
-        {/* Tampilkan loading, error, empty, atau success di atas FlatList agar header tetap muncul */}
         {status === 'loading' ? (
-          // Saat loading: tampilkan header + spinner StateView
           <FlatList
             key="loading"
             data={[]}
@@ -421,7 +580,6 @@ export default function HomeScreen() {
             renderItem={() => null}
           />
         ) : status === 'error' ? (
-          // Saat error: tampilkan header + tombol untuk memuat ulang data Supabase.
           <FlatList
             key="error"
             data={[]}
@@ -438,20 +596,7 @@ export default function HomeScreen() {
             showsVerticalScrollIndicator={false}
             renderItem={() => null}
           />
-        ) : status === 'empty' ? (
-          // Saat request berhasil tetapi data barang kosong
-          <FlatList
-            key="empty"
-            data={[]}
-            keyExtractor={() => 'empty'}
-            ListHeaderComponent={renderListHeader()}
-            ListEmptyComponent={<StateView status="empty" />}
-            contentContainerStyle={styles.listContentContainer}
-            showsVerticalScrollIndicator={false}
-            renderItem={() => null}
-          />
         ) : (
-          // Saat data siap (status === 'success'): tampilkan grid produk
           <FlatList
             key={`products-grid-${numColumns}`}
             data={paddedProducts}
@@ -480,14 +625,14 @@ export default function HomeScreen() {
             ListEmptyComponent={
               <StateView
                 status="empty"
-                title="Belum ada barang"
-                message="Belum ada barang bekas yang tersedia saat ini."
+                title="Barang tidak ditemukan"
+                message="Coba kata kunci lain atau pilih 'Semua Area UMM'."
               />
             }
           />
         )}
 
-        {/* Navigasi bawah: Beranda, Jual, Chat, Profil */}
+        {/* Bottom Tab Bar 4 Slot */}
         <BottomNav
           activeTab={currentTab}
           onTabPress={(tab) => {
@@ -498,6 +643,154 @@ export default function HomeScreen() {
           }}
         />
       </View>
+
+      {/* Modal Bottom Sheet Pilihan Lokasi Kampus 3 UMM */}
+      <Modal
+        visible={locationModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setLocationModalVisible(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setLocationModalVisible(false)}
+        >
+          <Pressable
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+            onPress={() => {}}
+          >
+            <View style={styles.modalHandle} />
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                Pilih Area Kampus 3 UMM
+              </Text>
+              <Pressable
+                onPress={() => setLocationModalVisible(false)}
+                style={styles.modalCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup pilihan area kampus"
+                accessibilityHint="Menutup daftar lokasi"
+              >
+                <Ionicons name="close" size={22} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {UMM_FILTER_LOCATIONS.map((loc) => {
+                const selected = selectedLocation === loc;
+                return (
+                  <Pressable
+                    key={loc}
+                    style={({ pressed }) => [
+                      styles.modalOption,
+                      {
+                        borderBottomColor: colors.border,
+                        backgroundColor: selected ? colors.accentSoft : 'transparent',
+                      },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                    onPress={() => {
+                      setSelectedLocation(loc);
+                      setLocationModalVisible(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={loc}
+                    accessibilityHint={`Menyaring barang di area ${loc}`}
+                    accessibilityState={{ selected }}
+                  >
+                    <Ionicons
+                      name={selected ? 'radio-button-on' : 'location-outline'}
+                      size={18}
+                      color={selected ? colors.accentText : colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.modalOptionText,
+                        {
+                          color: selected ? colors.accentText : colors.textPrimary,
+                          fontWeight: selected ? '700' : '500',
+                        },
+                      ]}
+                    >
+                      {loc}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Modal Semua Barang di UMM (saat menekan "Lihat Semua >") */}
+      <Modal
+        visible={allProductsModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAllProductsModalVisible(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setAllProductsModalVisible(false)}
+        >
+          <Pressable
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                maxHeight: '85%',
+              },
+            ]}
+            onPress={() => {}}
+          >
+            <View style={styles.modalHandle} />
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                Semua Barang di UMM ({products.length})
+              </Text>
+              <Pressable
+                onPress={() => setAllProductsModalVisible(false)}
+                style={styles.modalCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup daftar semua barang"
+                accessibilityHint="Kembali ke beranda"
+              >
+                <Ionicons name="close" size={22} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+
+            <FlatList
+              data={products}
+              keyExtractor={keyById}
+              numColumns={2}
+              columnWrapperStyle={{ gap: 12, marginBottom: 12 }}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <ProductCard
+                  product={item}
+                  onPress={(prod) => {
+                    setAllProductsModalVisible(false);
+                    handleProductPress(prod);
+                  }}
+                  isWishlisted={wishlistedIds.has(item.id)}
+                  onToggleWishlist={handleToggleWishlist}
+                />
+              )}
+              ListEmptyComponent={
+                <StateView
+                  status="empty"
+                  title="Belum ada barang"
+                  message="Jadilah mahasiswa pertama yang memasang iklan!"
+                />
+              }
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -505,11 +798,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F7FA',
   },
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5F7FA',
   },
   listContentContainer: {
     paddingBottom: 20,
@@ -518,40 +811,29 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   headerContentWrapper: {
-    paddingTop: 8,
+    paddingTop: 6,
   },
 
-  // 1. Header Styles
+  // 1. Top Header Bar
   appHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 8,
+    gap: 8,
   },
-  brandContainer: {
+  locationHeaderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 6,
     flex: 1,
+    minHeight: 44,
+    paddingRight: 8,
   },
-  brandIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  appName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F766E', // Academic Teal
-    letterSpacing: -0.3,
-  },
-  appTagline: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#475569',
+  locationHeaderTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    flexShrink: 1,
   },
   headerActions: {
     flexDirection: 'row',
@@ -559,11 +841,9 @@ const styles = StyleSheet.create({
   },
   iconButton: {
     width: 44,
-    height: 44, // Minimum 44x44 tap target
+    height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -572,165 +852,195 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 
-  // 2 & 3. Welcome & Info
-  welcomeSection: {
-    marginTop: 6,
-    marginBottom: 16,
+  // 2. Bar Pencarian Rounded Penuh & Filter
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
   },
-  welcomeTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A', // Kontras tinggi WCAG AAA
-    marginBottom: 4,
+  searchInputWrapper: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    gap: 8,
   },
-  infoText: {
+  searchInput: {
+    flex: 1,
     fontSize: 13,
-    color: '#475569',
-    lineHeight: 19,
-    marginBottom: 10,
+    paddingVertical: 8,
+  },
+  clearSearchBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterButton: {
+    width: 44,
+    height: 44,
+    borderWidth: 1,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // 3. Hero Banner Card
+  heroBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    gap: 12,
+  },
+  heroTextCol: {
+    flex: 1,
+    gap: 6,
+  },
+  heroTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 22,
+  },
+  heroSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   nimNoticeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    gap: 5,
     alignSelf: 'flex-start',
+    marginTop: 2,
   },
   nimNoticeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#0F766E',
   },
 
-  // 4. Banner Gambar
-  bannerContainer: {
-    width: '100%',
+  // 4. Kategori Squircle Pastel Horizontal
+  categoriesSection: {
+    marginBottom: 14,
+  },
+  categoryListContent: {
+    gap: 12,
+    paddingRight: 8,
+  },
+  categoryItem: {
+    alignItems: 'center',
+    width: 60,
+    gap: 6,
+  },
+  categorySquircle: {
+    width: 52,
+    height: 52,
     borderRadius: 16,
-    overflow: 'hidden',
-    position: 'relative',
-    marginBottom: 16,
-    backgroundColor: '#0F172A',
-  },
-  bannerArtwork: {
-    position: 'absolute',
-    right: 12,
-    top: -18,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  bannerOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    top: 0,
-    padding: 16,
-    justifyContent: 'center',
-  },
-  bannerPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#F59E0B',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginBottom: 6,
-  },
-  bannerPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#000000',
-    letterSpacing: 0.5,
-  },
-  bannerHeading: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    marginBottom: 4,
-  },
-  bannerSubtitle: {
-    fontSize: 12,
-    color: '#F1F5F9',
-    lineHeight: 16,
-  },
-
-  // 5. Tombol "Jual Barang"
-  ctaButton: {
-    minHeight: 48, // Memenuhi minimum 44px
-    minWidth: 44,
-    backgroundColor: '#0F766E',
-    borderRadius: 12,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    gap: 8,
-    marginBottom: 24,
-    shadowColor: '#0F766E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
-  ctaButtonWide: {
-    maxWidth: 420,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  ctaButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+  categoryItemLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
   },
 
-  // Product listing section
+  // 5. Header Seksi
   sectionContainer: {
-    marginBottom: 16,
+    marginBottom: 10,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0F172A',
   },
-  sectionSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
+  seeAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 44,
+    paddingHorizontal: 4,
   },
-  itemCountBadge: {
-    backgroundColor: '#E2E8F0',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  itemCountText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#334155',
+  seeAllText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 
-  // Product grid
+  // 6. Product grid
   productRow: {
     gap: 12,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   dummyCard: {
     flex: 1,
     backgroundColor: 'transparent',
   },
-});
 
+  // Modal Pilihan Lokasi
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 24,
+    maxHeight: '70%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  modalCloseBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderRadius: 10,
+    minHeight: 48,
+  },
+  modalOptionText: {
+    fontSize: 14,
+    flex: 1,
+  },
+});
